@@ -17,6 +17,8 @@ from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).parent))
 import common as c  # noqa: E402
+import gaps  # noqa: E402
+import widths  # noqa: E402
 
 CELL = 500
 
@@ -61,8 +63,24 @@ def assign(gdf: gpd.GeoDataFrame, key: str, cells: dict) -> None:
 def main() -> None:
     area_union = unary_union([box(*b) for _, b in c.areas()])
     roads = gpd.read_file(c.CACHE / "roads.gpkg")
-    roads = roads[roads.intersects(area_union)]
+    roads = roads[roads.intersects(area_union)].reset_index(drop=True)
     buildings = gpd.read_file(c.CACHE / "buildings.gpkg")
+    geoms = list(roads.to_crs(32647).geometry)
+    est0 = widths.estimate(roads, geoms)
+    gap = gaps.gap_p25(
+        geoms,
+        est0["pair"].to_numpy(),
+        buildings.to_crs(32647).geometry.to_numpy(),
+        (roads["br"].notna() | roads["tn"].notna()).to_numpy(),
+    )
+    est = widths.apply_gap(est0, gap, roads["hw"])
+    # calibration.py reads this: w is the OSM tag, we the final estimate, w0 the one before the cap.
+    roads.assign(we=est["w"], w0=est0["w"], **est[["ws", "dc", "gp", "wf"]]).to_file(
+        c.CACHE / "roads-width.gpkg"
+    )
+    roads = roads.assign(id=roads["id"].astype(str), **est[["w", "ws", "dc", "gp", "wf"]]).drop(
+        columns="ref"
+    )
     cells = defaultdict(lambda: {"b": [], "r": []})
     assign(buildings, "b", cells)
     assign(roads, "r", cells)
@@ -97,11 +115,11 @@ def main() -> None:
         "raw total MB:",
         round(sum(sizes.values()) / 1e6, 1),
     )
-    # 3x3 block around 100.56, 13.735
-    x, y = gpd.GeoSeries(shapely.Point(100.56, 13.735), crs=4326).to_crs(32647).iloc[0].coords[0]
+    # 3x3 block around 100.5588, 13.7354
+    x, y = gpd.GeoSeries(shapely.Point(100.5588, 13.7354), crs=4326).to_crs(32647).iloc[0].coords[0]
     cx, cy = cell_of(x, y)
     block = [gz.get(cell_key(cx + i, cy + j), 0) for i in (-1, 0, 1) for j in (-1, 0, 1)]
-    print("9 cells around 100.56,13.735 gzip KB:", sum(block) // 1000, block)
+    print("9 cells around 100.5588,13.7354 gzip KB:", sum(block) // 1000, block)
 
 
 if __name__ == "__main__":

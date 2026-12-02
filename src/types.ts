@@ -16,11 +16,29 @@ export interface ZoneInfo {
   areaId: number | null;
   source: 'bma';
 }
+export type WidthSrc = 'osm' | 'lanes' | 'class' | 'user';
+export interface RoadLine {
+  id: string;
+  name: string | null;
+  widthM: number;
+  widthSrc: WidthSrc;
+  coords: LngLat[];
+}
+// edge i = segment from input plot vertex i to vertex i+1 (input order, before any orientation change)
+export interface RoadFrontage {
+  edge: number;
+  widthM: number;
+  widthSrc: WidthSrc;
+  name: string | null;
+  roadId: string | null;
+}
 export interface EngineInput {
   requestId: number;
   plot: LngLat[];
   zone: ZoneInfo;
   buildingType: BuildingType;
+  frontages: RoadFrontage[];
+  railDistanceM: number | null;
 }
 export interface Check {
   id: string;
@@ -50,4 +68,24 @@ export interface EngineResult {
   envelope: FloorSlice[];
   checks: Check[];
   notes: string[];
+  rules: RuleRow[];
+  planes: RulePlane[];
+  envelopeMode: 'high-rise' | 'low-rise' | 'none';
+}
+export interface RuleRow {
+  id: string;
+  title: string;
+  titleTh: string;
+  value: string;
+  clause: string;
+  quoteTh: string;
+  quoteEn: string;
+  applies: boolean;
+  binding: boolean;
+}
+export interface RulePlane {
+  id: string;
+  label: string;
+  kind: 'setback' | 'height' | 'clearance';
+  polygon: [number, number, number][]; // local metres, x east, y north, z up
 }

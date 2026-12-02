@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import type { BuildingType, EngineResult, LngLat, ZoneInfo } from '../types';
+import type { Platform } from '../data/rail';
+import type { PlaneKind } from '../map/envelopeMesh';
+import type { BuildingType, EngineResult, LngLat, RoadFrontage, ZoneInfo } from '../types';
+import EnvelopeTab from './EnvelopeTab';
+import Frontages from './Frontages';
+import RulesTab from './RulesTab';
 
 const TYPES: [BuildingType, string][] = [
   ['condo', 'Condominium / apartment'],
@@ -16,12 +21,8 @@ const ZONE_NAMES: Record<string, string> = { 'ย.10': 'high-density residential
 
 const TABS = [
   { id: 'site', label: 'Site' },
-  {
-    id: 'rules',
-    label: 'Rules',
-    text: 'The rules that apply to the plot appear here, with clauses.',
-  },
-  { id: 'envelope', label: 'Envelope', text: 'The 3D space the building may fill appears here.' },
+  { id: 'rules', label: 'Rules' },
+  { id: 'envelope', label: 'Envelope' },
   { id: 'designs', label: 'Designs', text: 'Concept designs and their checks appear here.' },
 ];
 
@@ -33,6 +34,15 @@ interface Props {
   onBuildingType: (t: BuildingType) => void;
   zone: ZoneInfo | null;
   warning?: string;
+  frontages: RoadFrontage[];
+  onFrontages: (next: RoadFrontage[]) => void;
+  onHover: (edge: number | null) => void;
+  loading: boolean;
+  platform: Platform | null;
+  construction: boolean;
+  onConstruction: (on: boolean) => void;
+  kinds: ReadonlySet<PlaneKind>;
+  onKinds: (next: ReadonlySet<PlaneKind>) => void;
   result: EngineResult | null;
   error?: string;
   onDraw: () => void;
@@ -46,6 +56,13 @@ function Site({
   onBuildingType,
   zone,
   warning,
+  frontages,
+  onFrontages,
+  onHover,
+  loading,
+  platform,
+  construction,
+  onConstruction,
   result,
   error,
   onDraw,
@@ -74,7 +91,9 @@ function Site({
       {!plot && (
         <p>Click Draw plot. Click each corner on the map. Click the last corner again to finish.</p>
       )}
-      {plot && !zone && !error && <p>This plot is outside the zoning map.</p>}
+      {plot && !zone && !error && (
+        <p>{loading ? 'Loading zone and road data…' : 'This plot is outside the zoning map.'}</p>
+      )}
       {error && (
         <p className="error">
           {error} <button onClick={onRetry}>Try again</button>
@@ -87,6 +106,30 @@ function Site({
           {ZONE_NAMES[zone.zone] && `, ${ZONE_NAMES[zone.zone]}`}
         </p>
       )}
+      {plot && zone && (
+        <>
+          <Frontages
+            edgeCount={plot.length}
+            frontages={frontages}
+            onChange={onFrontages}
+            onHover={onHover}
+          />
+          {platform && (
+            <p>
+              Nearest open rail platform: {platform.name ?? 'unnamed'}, {num(platform.distanceM)} m
+              from the plot. The red ring is 500 m wide from the platform.
+            </p>
+          )}
+        </>
+      )}
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={construction}
+          onChange={(e) => onConstruction(e.target.checked)}
+        />
+        Show rail lines under construction
+      </label>
       {zone && result && (
         <>
           <dl className="facts">
@@ -150,7 +193,17 @@ export default function Panel(props: Props) {
         ))}
       </div>
       <div className="tab-body" role="tabpanel">
-        {active === 'site' ? <Site {...props} /> : <p>{tab.text}</p>}
+        {active === 'site' && <Site {...props} />}
+        {active === 'rules' && <RulesTab result={props.result} />}
+        {active === 'envelope' && (
+          <EnvelopeTab
+            result={props.result}
+            zone={props.zone}
+            kinds={props.kinds}
+            onKinds={props.onKinds}
+          />
+        )}
+        {tab.text && <p>{tab.text}</p>}
       </div>
     </aside>
   );

@@ -1,19 +1,42 @@
 import {
+  ACCESS,
+  CLEARANCE_M,
+  COVERED_TYPES,
   EXTRA_LARGE_M2,
   FAR_CAP,
   FAR_CLAUSE,
   floorHeights,
   HIGH_RISE_M,
   isResidential,
+  landUseCondition,
+  MAX_ENVELOPE_M,
   OPEN_SPACE_LARGEST_FLOOR_PCT,
   OPEN_SPACE_PLOT_PCT,
   OSR_CLAUSE,
+  RAIL_CLAUSE,
+  RAIL_M,
 } from '../rules/y10';
-import type { Check, EngineInput, EngineResult, FloorSlice, LngLat } from '../types';
-import { area, centroid, normalizeRing, scaleAbout, toLocal } from './geo';
+import type { Check, EngineInput, EngineResult, FloorSlice, RulePlane, XY } from '../types';
+import { band, cut, ringsArea } from './clip';
+import {
+  buildSlices,
+  type Edge,
+  frontageRuns,
+  frontSetbackM,
+  type Group,
+  runLength,
+  VARIANTS,
+  type Variant,
+  widerRoadGoverns,
+} from './envelope';
+import { area, meanPoint, normalizeRing, openRing, signedArea, toLocal } from './geo';
+import { type Binding, buildRows } from './rows';
 import { toRai } from './units';
 
 const EPS = 1e-6;
+const ACCESS_TURN_DEG = 20;
+const OPEN_MR55 = OPEN_SPACE_LARGEST_FLOOR_PCT.value / 100;
+const BELOW_EXTRA_LARGE_M2 = EXTRA_LARGE_M2.value - 0.01;
 
 function check(
   id: string,
@@ -23,9 +46,20 @@ function check(
   unit: string,
   clause: string,
   max: boolean,
+  note?: string,
 ): Check {
   const margin = max ? limit - value : value - limit;
-  return { id, label, value, limit, unit, pass: margin >= -EPS, margin, clause };
+  return {
+    id,
+    label,
+    value,
+    limit,
+    unit,
+    pass: margin >= -EPS,
+    margin,
+    clause,
+    ...(note && { note }),
+  };
 }
 
 /** MR 55 ข้อ 33: open space is at least 30% of the largest floor area. */
@@ -41,17 +75,50 @@ export function openSpaceLargestFloorCheck(openM2: number, largestFloorM2: numbe
   );
 }
 
+interface Mass {
+  usable: number;
+  floors: number;
+  heightM: number;
+  largestFloor: number;
+}
+
+/** Fill the envelope floors from the ground up until `limitM2` is used. A floor never exceeds `maxFloor`. */
+function fillMass(env: FloorSlice[], limitM2: number, maxFloor: number): Mass {
+  const mass = { usable: 0, floors: 0, heightM: 0, largestFloor: 0 };
+  for (const s of env) {
+    if (mass.usable >= limitM2 - EPS) break;
+    const floor = Math.min(ringsArea(s.rings), maxFloor);
+    mass.usable += Math.min(floor, limitM2 - mass.usable);
+    mass.floors++;
+    mass.heightM = s.z1;
+    mass.largestFloor = Math.max(mass.largestFloor, floor);
+  }
+  return mass;
+}
+
+/** The longest run of contiguous edges on one road of at least `minRoadM`. */
+function longestFrontage(edges: Edge[], minRoadM: number, maxTurnDeg?: number) {
+  const runs = frontageRuns(edges, (f) => f.widthM >= minRoadM, maxTurnDeg).map((run) => ({
+    len: runLength(edges, run),
+    widthM: Math.max(...run.map((i) => edges[i].frontage!.widthM)),
+  }));
+  return runs.sort((x, y) => y.len - x.len)[0];
+}
+
+/** Frontage length on the best road wide enough for MR 33 ข้อ 2. Edges must be nearly collinear. */
+function accessOf(edges: Edge[], tFarM2: number) {
+  const roadM = tFarM2 > ACCESS.bigAreaM2 ? ACCESS.bigRoadM : ACCESS.roadM;
+  const best = longestFrontage(edges, roadM, ACCESS_TURN_DEG);
+  const widest = Math.max(0, ...edges.map((e) => e.frontage?.widthM ?? 0));
+  return { frontM: best?.len ?? 0, roadM, widthM: best?.widthM ?? widest };
+}
+
 export function compute(input: EngineInput): EngineResult {
-  const { plot, zone, buildingType } = input;
-  const open =
-    plot.length > 1 && plot[0][0] === plot.at(-1)![0] && plot[0][1] === plot.at(-1)![1]
-      ? plot.slice(0, -1)
-      : plot;
-  const origin: LngLat = [
-    open.reduce((s, p) => s + p[0], 0) / open.length,
-    open.reduce((s, p) => s + p[1], 0) / open.length,
-  ];
-  const ring = normalizeRing(toLocal(origin, open));
+  const { plot, zone, buildingType, frontages, railDistanceM } = input;
+  const open = openRing(plot);
+  const origin = meanPoint(open);
+  const pts = toLocal(origin, open); // input order, so edge i matches frontage.edge
+  const ring = normalizeRing(pts);
   const plotAreaM2 = area(ring);
   const residential = isResidential(buildingType);
 
@@ -80,74 +147,323 @@ export function compute(input: EngineInput): EngineResult {
         },
       ],
       notes: preview,
+      rules: [],
+      planes: [],
+      envelopeMode: 'none',
     };
   }
 
   const far = Math.min(zone.far, FAR_CAP.value);
-  const maxFloorAreaM2 = far * plotAreaM2;
+  const tFar = far * plotAreaM2;
   const plotRule = residential
     ? OPEN_SPACE_PLOT_PCT.residential
     : OPEN_SPACE_PLOT_PCT.nonResidential;
   const plotPct = plotRule.value;
-  const osrM2 = (zone.osrPct / 100) * maxFloorAreaM2;
-  const minOpenSpaceM2 = Math.max(osrM2, (plotPct / 100) * plotAreaM2);
-  const footprintM2 = plotAreaM2 - minOpenSpaceM2;
-
-  const footprint = scaleAbout(ring, centroid(ring), Math.sqrt(footprintM2 / plotAreaM2));
-  const maxFloors = Math.ceil(maxFloorAreaM2 / footprintM2 - 1e-9);
-  const heights = floorHeights(buildingType, maxFloors);
-  let z = 0;
-  const envelope: FloorSlice[] = heights.map((h) => {
-    const slice = { z0: z, z1: z + h, rings: [footprint] };
-    z += h;
-    return slice;
+  const edges: Edge[] = pts.map((a, i) => {
+    const b = pts[(i + 1) % pts.length];
+    return {
+      a,
+      b,
+      len: Math.hypot(b[0] - a[0], b[1] - a[1]),
+      frontage: frontages.find((f) => f.edge === i) ?? null,
+    };
   });
-  const maxHeightM = z;
+  const dropPlane = widerRoadGoverns(edges, buildingType === 'shophouse');
+  const heights = floorHeights(buildingType, 80);
 
-  // The last floor may be partial, so usable floor area stops at the FAR limit.
-  const floorAreaM2 = Math.min(maxFloors * footprintM2, maxFloorAreaM2);
-  const openM2 = plotAreaM2 - footprintM2;
-  const checks = [
-    check('far', 'Floor area ratio', floorAreaM2 / plotAreaM2, far, '', FAR_CLAUSE, true),
-    check(
-      'osr',
-      'Open space ratio',
-      (openM2 / floorAreaM2) * 100,
-      zone.osrPct,
-      '%',
-      OSR_CLAUSE,
-      false,
-    ),
-    check(
-      'open-plot',
-      'Open space on plot',
-      (openM2 / plotAreaM2) * 100,
-      plotPct,
-      '%',
-      plotRule.clause,
-      false,
-    ),
+  // Block estimate: the slice 1 mass on the whole plot. It decides whether MR 33 applies.
+  const estFootprint =
+    plotAreaM2 - Math.max((zone.osrPct / 100) * tFar, (plotPct / 100) * plotAreaM2);
+  const estFloors = Math.ceil(tFar / estFootprint - 1e-9);
+  const estHeight = heights.slice(0, estFloors).reduce((s, h) => s + h, 0);
+  const bigNeeded = estHeight >= HIGH_RISE_M.value || tFar >= EXTRA_LARGE_M2.value;
+  const access = bigNeeded ? accessOf(edges, tFar) : null;
+  const accessOk = access !== null && access.frontM >= ACCESS.frontageM - EPS;
+  // Variants, lowest first. The first one with the most floor area wins.
+  const variants: Variant[] = [
+    ...(COVERED_TYPES.includes(buildingType) ? [] : [VARIANTS['A-low']]),
+    VARIANTS.A,
+    VARIANTS.B15,
+    VARIANTS.B23,
+    ...(accessOk ? [VARIANTS.C] : []),
   ];
-  if (residential) checks.push(openSpaceLargestFloorCheck(openM2, footprintM2));
 
-  const notes = [
-    'Slice 1 uses the FAR limit only. The footprint is the plot shrunk toward its centre. It is a placeholder until setbacks arrive in slice 2.',
-    'Not yet applied: road and boundary setbacks, height plane, road width rules, FAR bonus.',
-  ];
-  if (maxHeightM >= HIGH_RISE_M.value)
-    notes.push('The building is high-rise (23 m or more). MR 33 rules apply from slice 2.');
-  if (floorAreaM2 >= EXTRA_LARGE_M2.value)
-    notes.push('The building is extra-large (10,000 m² or more). MR 33 rules apply from slice 2.');
+  /** Envelope and mass of the best variant, with some rule groups switched off. */
+  function evaluate(off: Set<Group>) {
+    let best: { v: Variant; env: FloorSlice[]; mass: Mass } | undefined;
+    for (const variant of variants) {
+      // Without the access limit, the building under 23 m may grow taller with the same distances.
+      const lifted = off.has('cap') && variant.key === 'B23';
+      const v = lifted ? { ...variant, maxM: MAX_ENVELOPE_M } : variant;
+      const limit = v.clearance || lifted ? tFar : Math.min(tFar, BELOW_EXTRA_LARGE_M2);
+      const coverage = Math.min(
+        off.has('open') ? plotAreaM2 : plotAreaM2 * (1 - plotPct / 100),
+        off.has('open') || !residential ? Infinity : plotAreaM2 / (1 + OPEN_MR55),
+        off.has('open') ? Infinity : plotAreaM2 - (zone.osrPct / 100) * limit,
+      );
+      const env = buildSlices(ring, edges, { variant: v, dropPlane, heights, off });
+      const mass = fillMass(env, limit, coverage);
+      if (!best || mass.usable > best.mass.usable + EPS) best = { v, env, mass };
+    }
+    return best!;
+  }
+
+  const main = evaluate(new Set());
+  const { env, mass } = main;
+  const variant = main.v;
+  const highRise = variant.clearance;
+  const envelopeMode = env.length === 0 ? 'none' : highRise ? 'high-rise' : 'low-rise';
+
+  // Binding rule: the one whose removal adds the most floor area.
+  let binding: Binding = zone.far > FAR_CAP.value ? 'far-cap' : 'far';
+  if (mass.usable < tFar - 1) {
+    const groups: Group[] = ['setback', 'height', 'side', 'open'];
+    if (highRise) groups.push('clearance');
+    else if (bigNeeded && !accessOk) groups.push('cap');
+    let best = 1;
+    for (const g of groups) {
+      const gain = evaluate(new Set([g])).mass.usable - mass.usable;
+      if (gain <= best) continue;
+      best = gain;
+      if (g === 'open') {
+        const terms = [
+          ['open-plot', plotAreaM2 * (1 - plotPct / 100)],
+          ['open-mr55', residential ? plotAreaM2 / (1 + OPEN_MR55) : Infinity],
+          ['osr', plotAreaM2 - (zone.osrPct / 100) * Math.min(tFar, mass.usable)],
+        ] as const;
+        binding = terms.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
+      } else binding = g;
+    }
+  }
+
+  const usable = mass.usable;
+  const largest = mass.largestFloor;
+  const openM2 = plotAreaM2 - largest;
+  const minOpenSpaceM2 = Math.max(
+    (zone.osrPct / 100) * usable,
+    (plotPct / 100) * plotAreaM2,
+    residential ? OPEN_MR55 * largest : 0,
+  );
+
+  const checks: Check[] = [];
+  if (env.length === 0) {
+    checks.push(
+      check(
+        'buildable-area',
+        'Buildable area',
+        0,
+        20,
+        'm²',
+        'Setbacks and height plane',
+        false,
+        'The setbacks leave no floor of 20 m² or more.',
+      ),
+    );
+  } else {
+    checks.push(
+      check('far', 'Floor area ratio', usable / plotAreaM2, far, '', FAR_CLAUSE, true),
+      check(
+        'osr',
+        'Open space ratio',
+        (openM2 / usable) * 100,
+        zone.osrPct,
+        '%',
+        OSR_CLAUSE,
+        false,
+      ),
+      check(
+        'open-plot',
+        'Open space on plot',
+        (openM2 / plotAreaM2) * 100,
+        plotPct,
+        '%',
+        plotRule.clause,
+        false,
+      ),
+    );
+    if (residential) checks.push(openSpaceLargestFloorCheck(openM2, largest));
+  }
+  if (access) {
+    checks.push(
+      check(
+        'access',
+        'Access frontage, high-rise',
+        access.frontM,
+        ACCESS.frontageM,
+        'm',
+        ACCESS.clause,
+        false,
+        `Needs a public road with a right-of-way of ${access.roadM} m or more. The road must also join another road of that width (not checked).`,
+      ),
+    );
+  }
+  const cond = landUseCondition(buildingType, usable);
+  const maxWidthM = Math.max(0, ...frontages.map((f) => f.widthM));
+  if (cond) {
+    const byRail = railDistanceM !== null && railDistanceM <= RAIL_M;
+    // Plan ข้อ 36: a side as long as the road width, on a road of that width.
+    const frontM = longestFrontage(edges, cond.roadM)?.len ?? 0;
+    const roadOk = frontM >= cond.roadM - EPS;
+    const orRail = `Or the plot is within ${RAIL_M} m of a rail platform. ${railDistanceM === null ? 'No platform distance is known.' : `The nearest platform is ${Math.round(railDistanceM)} m away.`} Plan ข้อ 36 also asks that the road runs on to meet another road and that the plot is near the road. These two points are not checked.`;
+    checks.push(
+      byRail && !roadOk
+        ? check(
+            'use-condition',
+            `${cond.label}: rail distance`,
+            railDistanceM,
+            RAIL_M,
+            'm',
+            `${cond.clause}; ${RAIL_CLAUSE}`,
+            true,
+          )
+        : maxWidthM >= cond.roadM
+          ? check(
+              'use-condition',
+              `${cond.label}: frontage on a road of ${cond.roadM} m or more`,
+              frontM,
+              cond.roadM,
+              'm',
+              cond.clause,
+              false,
+              orRail,
+            )
+          : check(
+              'use-condition',
+              `${cond.label}: road width`,
+              maxWidthM,
+              cond.roadM,
+              'm',
+              cond.clause,
+              false,
+              orRail,
+            ),
+    );
+  }
+
+  const notes: string[] = [];
+  if (highRise) {
+    notes.push(
+      'High-rise rules apply: 6 m from every plot line and road, from the ground up (MR 33 ข้อ 4).',
+    );
+  } else if (bigNeeded && !accessOk) {
+    notes.push(
+      'The floor area needs a high-rise (23 m or more) or extra-large (10,000 m² or more) building. The plot fails the MR 33 ข้อ 2 access test, so the envelope stays below 23 m and 10,000 m².',
+    );
+  }
+  if (frontages.length === 0)
+    notes.push('No road frontage is set. Road setbacks and the height plane are not applied.');
+  notes.push(
+    'The plot edge stands in for the road boundary. Every wall counts as having openings. Road widths are estimates unless you set them.',
+  );
+  if (env.length > 0) notes.push(variantNote(variant, mass.floors, accessOk));
+  if (env.length > 0 && usable < tFar - 1)
+    notes.push(
+      `The envelope holds ${Math.round(usable)} m² of floor area. The FAR limit is ${Math.round(tFar)} m².`,
+    );
+  if (env.length > 0 && env.at(-1)!.z1 + heights[env.length] > MAX_ENVELOPE_M)
+    notes.push(`The envelope stops at ${MAX_ENVELOPE_M} m.`);
   notes.push(...preview);
+
+  const topM = env.at(-1)?.z1 ?? 0;
+  const planes = env.length ? buildPlanes(ring, edges, variant, dropPlane, topM) : [];
+
+  const rules = buildRows({
+    type: buildingType,
+    zoneFar: zone.far,
+    far,
+    osrPct: zone.osrPct,
+    plotPct,
+    plotM2: plotAreaM2,
+    tFarM2: tFar,
+    usableM2: usable,
+    largestFloorM2: largest,
+    edges,
+    variant,
+    bigNeeded,
+    access,
+    dropPlane,
+    use: { cond, maxWidthM, railDistanceM },
+    binding,
+  });
 
   return {
     ...base,
-    maxFloorAreaM2,
+    maxFloorAreaM2: tFar,
     minOpenSpaceM2,
-    maxHeightM,
-    maxFloors,
-    envelope,
+    maxHeightM: mass.heightM,
+    maxFloors: mass.floors,
+    envelope: env,
     checks,
     notes,
+    rules,
+    planes,
+    envelopeMode,
   };
+}
+
+function variantNote(v: Variant, floors: number, accessOk: boolean): string {
+  if (v.key === 'A-low')
+    return 'The envelope is a building of 2 floors and 8 m or less. It skips the road strip on roads of 6 m or more.';
+  if (v.id === 'A')
+    return 'The envelope is a building up to 9 m high, with 2 m side distances. A taller building needs 3 m and holds no more floor area here.';
+  if (v.id === 'C')
+    return 'The envelope is a high-rise with 6 m clearance. It holds more floor area here than a building under 23 m.';
+  return accessOk
+    ? `A ${floors}-floor building under 23 m holds more floor area here than a tower with 6 m clearance.`
+    : 'The envelope is a building under 23 m, with 3 m side distances on every floor.';
+}
+
+function buildPlanes(
+  ring: XY[],
+  edges: Edge[],
+  variant: Variant,
+  dropPlane: Map<number, unknown>,
+  topM: number,
+): RulePlane[] {
+  const planes: RulePlane[] = [];
+  const ccw = signedArea(edges.map((e) => e.a)) >= 0;
+  edges.forEach((e, i) => {
+    const f = e.frontage;
+    if (!f) return;
+    const u = [(e.b[0] - e.a[0]) / e.len, (e.b[1] - e.a[1]) / e.len];
+    const n = ccw ? [-u[1], u[0]] : [u[1], -u[0]]; // points into the plot
+    const at = (p: XY, t: number, z: number): [number, number, number] => [
+      p[0] + n[0] * t,
+      p[1] + n[1] * t,
+      z,
+    ];
+    const d = frontSetbackM(f, variant);
+    if (d > 0)
+      planes.push({
+        id: `setback-${i}`,
+        label: `Road setback, edge ${i + 1}: ${Number(d.toFixed(2))} m`,
+        kind: 'setback',
+        polygon: [at(e.a, d, 0), at(e.b, d, 0), at(e.b, d, topM), at(e.a, d, topM)],
+      });
+    const z0 = 2 * f.widthM; // height at the plot edge
+    if (!dropPlane.has(i) && z0 < topM) {
+      const t = topM / 2 - f.widthM; // distance in where the plane reaches the top
+      planes.push({
+        id: `height-${i}`,
+        label: `Height plane, edge ${i + 1}: 2 × distance to the far road edge`,
+        kind: 'height',
+        polygon: [at(e.a, 0, z0), at(e.b, 0, z0), at(e.b, t, topM), at(e.a, t, topM)],
+      });
+    }
+  });
+  if (variant.clearance) {
+    const inner = cut(
+      ring,
+      edges.map((e) => band(e.a, e.b, CLEARANCE_M.value)),
+    );
+    const outer = inner.sort((a, b) => ringsArea([b]) - ringsArea([a]))[0];
+    if (outer)
+      planes.push({
+        id: 'clearance',
+        label: 'High-rise clearance: 6 m from plot lines and roads',
+        kind: 'clearance',
+        polygon: outer.map(([x, y]) => [x, y, 0]),
+      });
+  }
+  return planes;
 }

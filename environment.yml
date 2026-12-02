@@ -11,6 +11,8 @@ dependencies:
   - requests
   - pyosmium
   - numpy
+  - rasterio
+  - earthengine-api
   - nodejs=22
   - pre-commit
   - ruff

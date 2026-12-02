@@ -45,16 +45,24 @@ def count(path: Path) -> int:
 def main() -> None:
     date, date_from = pbf_date()
     pages = list((c.RAW / "bma").glob("layer1_*.geojson"))
+    planned = list((c.RAW / "bma").glob("layer4_*.geojson"))
     sources = {
         "overture": {"release": (c.CACHE / "overture-release.txt").read_text().strip()},
         "osm": {"file": PBF.name, "date": date, "date_from": date_from, "sha256": sha256(PBF)},
+        "google_open_buildings": {
+            "dataset": json.loads((c.RAW / "gob/manifest.json").read_text())["dataset"],
+            "year": 2023,
+            "scale_m": 2,
+        },
         "bma": {"fetched": utc(min(p.stat().st_mtime for p in pages))},
+        "bma_planned_roads": {"fetched": utc(min(p.stat().st_mtime for p in planned))},
         "counts": {
             "zoning": count(c.PUBLIC / "zoning.geojson"),
             "y10_areas": count(c.PUBLIC / "y10-areas.geojson"),
             "buildings": count(c.CACHE / "buildings.gpkg"),
             "roads": count(c.CACHE / "roads.gpkg"),
             "rail": count(c.PUBLIC / "rail.geojson"),
+            "planned_roads": count(c.PUBLIC / "planned-roads.geojson"),
             "platforms": count(c.PUBLIC / "platforms.geojson"),
             "cells": len(json.loads((c.PUBLIC / "cells/index.json").read_text())),
         },

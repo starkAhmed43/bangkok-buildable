@@ -8,7 +8,15 @@
     "date_from": "file mtime",
     "sha256": "6c20368e0af992eb10a2e4979aceef94d8b22597edac053734e0ae216f3bfa75"
   },
+  "google_open_buildings": {
+    "dataset": "GOOGLE/Research/open-buildings-temporal/v1",
+    "year": 2023,
+    "scale_m": 2
+  },
   "bma": {
+    "fetched": "2026-12-02"
+  },
+  "bma_planned_roads": {
     "fetched": "2026-12-02"
   },
   "counts": {
@@ -17,6 +25,7 @@
     "buildings": 133089,
     "roads": 33510,
     "rail": 768,
+    "planned_roads": 136,
     "platforms": 152,
     "cells": 453
   }

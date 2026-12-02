@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EngineInput, LngLat, XY } from '../types';
+import { ringsArea } from './clip';
 import { compute, openSpaceLargestFloorCheck } from './compute';
 import { area, normalizeRing, signedArea, toLngLat, toLocal } from './geo';
+import { front, input, rectXY } from './test-utils';
 import { toRai } from './units';
 
 const O: LngLat = [100.56, 13.735];
@@ -16,7 +18,7 @@ const rect = (w: number, h: number): LngLat[] =>
   ).map((p) => toLngLat(O, p));
 const zone = { zone: 'ย.10', far: 8, osrPct: 4, areaId: null, source: 'bma' as const };
 const run = (buildingType: EngineInput['buildingType'], z = zone) =>
-  compute({ requestId: 1, plot: rect(40, 50), zone: z, buildingType });
+  compute(input({ buildingType, zone: z }));
 
 describe('geo', () => {
   it('measures a 40 m x 50 m rectangle as 2000 m2', () => {
@@ -89,35 +91,41 @@ describe('units', () => {
 });
 
 describe('compute', () => {
-  it('condo on 2000 m2 at FAR 8', () => {
+  it('condo on 2000 m2 at FAR 8, no road set', () => {
     const r = run('condo');
-    // floor 8*2000=16000; open max(4%*16000=640, 30%*2000=600)=640; footprint 1360; floors ceil(11.76)=12; height 12*3.0=36
+    // No road: access fails, so low-rise below 23 m: 7 floors of 3.0 m = 21 m.
+    // Coverage cap = min(30% open 1400, 2000/1.3 = 1538, 2000 - 4% of 9999.99 = 1600) = 1400
+    // Envelope floor: 34 x 44 = 1496 on every floor (3 m side distance for a building of 9-23 m). It exceeds 1400.
+    // Usable = 7 x 1400 = 9800 (below 10,000)
     expect(r.plotAreaM2).toBeCloseTo(2000, -1);
     expect(r.plotRai).toEqual({ rai: 1, ngan: 1, wah: 0 });
     expect(r.maxFloorAreaM2).toBeCloseTo(8 * r.plotAreaM2, 6);
-    expect(r.minOpenSpaceM2).toBeCloseTo(0.04 * r.maxFloorAreaM2, 6);
-    expect(r.maxFloors).toBe(12);
-    expect(r.maxHeightM).toBeCloseTo(36, 9);
-    expect(r.envelope).toHaveLength(12);
-    expect(r.envelope[11].z1).toBeCloseTo(36, 9);
-    expect(r.checks.every((c) => c.pass)).toBe(true);
-    expect(r.notes.some((n) => n.includes('high-rise'))).toBe(true);
+    expect(r.envelopeMode).toBe('low-rise');
+    expect(r.maxFloors).toBe(7);
+    expect(r.maxHeightM).toBeCloseTo(21, 9);
+    expect(r.envelope).toHaveLength(7);
+    expect(r.minOpenSpaceM2).toBeCloseTo(600, 0); // max(4% x 9800 = 392, 30% of plot = 600, 30% x 1400 = 420)
+    expect(r.checks.find((c) => c.id === 'far')?.value).toBeCloseTo(9800 / r.plotAreaM2, 2);
+    expect(r.checks.filter((c) => !c.pass).map((c) => c.id)).toEqual(['access']);
   });
   it('office on the same plot', () => {
     const r = run('office');
-    // open max(640, 10%*2000=200)=640; floors 12 at 3.5 m = 42
-    expect(r.minOpenSpaceM2).toBeCloseTo(0.04 * r.maxFloorAreaM2, 6);
-    expect(r.maxFloors).toBe(12);
-    expect(r.maxHeightM).toBeCloseTo(42, 9);
+    // Heights 3.5 m: 6 floors reach 21 m. Coverage = min(90% = 1800, 1600) = 1600.
+    // The whole building is 9-23 m, so every floor keeps 3 m: 34 x 44 = 1496. Usable = 6 x 1496 = 8976
+    expect(r.maxFloors).toBe(6);
+    expect(r.maxHeightM).toBeCloseTo(21, 9);
+    expect(r.checks.find((c) => c.id === 'far')?.value).toBeCloseTo(8976 / r.plotAreaM2, 2);
+    expect(r.minOpenSpaceM2).toBeCloseTo(0.04 * 8976, 0); // 359
   });
   it('retail has a 3.5 m ground floor then 3.0 m', () => {
-    // 3.5 + 11*3.0 = 36.5
-    expect(run('retail').maxHeightM).toBeCloseTo(36.5, 9);
+    // 3.5 + 6 x 3.0 = 21.5; the next floor would end at 24.5
+    expect(run('retail').maxHeightM).toBeCloseTo(21.5, 9);
   });
   it('caps FAR at 10', () => {
     // far 12 -> 10 * 2000 = 20000
     const r = run('condo', { ...zone, far: 12 });
     expect(r.maxFloorAreaM2).toBeCloseTo(10 * r.plotAreaM2, 6);
+    expect(r.rules.find((x) => x.id === 'far-cap')?.applies).toBe(true);
   });
   it('flags zones other than ย.10', () => {
     expect(run('condo', { ...zone, zone: 'ย.5' }).notes).toContain(
@@ -125,10 +133,9 @@ describe('compute', () => {
     );
     expect(run('condo').notes).not.toContain('Only ย.10 is verified. Other zones are a preview.');
   });
-  it('footprint area equals plot minus open space', () => {
-    // 2000 - 640 = 1360
-    const r = run('condo');
-    expect(area(r.envelope[0].rings[0])).toBeCloseTo(r.plotAreaM2 - r.minOpenSpaceM2, 6);
+  it('shrinks the ground floor by 3 m on every side without roads', () => {
+    // 34 x 44 = 1496
+    expect(ringsArea(run('condo').envelope[0].rings)).toBeCloseTo(1496, -1);
   });
 });
 
@@ -138,6 +145,7 @@ describe('compute edge cases', () => {
     expect(r.maxFloorAreaM2).toBe(0);
     expect(r.maxFloors).toBe(0);
     expect(r.envelope).toEqual([]);
+    expect(r.envelopeMode).toBe('none');
     expect(r.checks).toHaveLength(1);
     expect(r.checks[0]).toMatchObject({
       label: 'Building rights',
@@ -146,25 +154,19 @@ describe('compute edge cases', () => {
     });
     expect(JSON.stringify(r)).not.toMatch(/NaN|null/);
   });
-  it('measures an L-shaped plot', () => {
-    // 60 x 20 + 20 x 30 = 1800
-    const l: XY[] = [
-      [0, 0],
-      [60, 0],
-      [60, 20],
-      [20, 20],
-      [20, 50],
-      [0, 50],
-    ];
-    const r = compute({
-      requestId: 1,
-      plot: l.map((p) => toLngLat(O, p)),
-      zone,
-      buildingType: 'condo',
-    });
-    expect(Math.abs(r.plotAreaM2 - 1800) / 1800).toBeLessThan(0.005);
-    expect(area(r.envelope[0].rings[0])).toBeCloseTo(r.plotAreaM2 - r.minOpenSpaceM2, 6);
-    expect(r.checks.every((c) => c.pass)).toBe(true);
+  it('returns mode none when the setbacks leave no floor', () => {
+    // 10 x 10 plot, 2 m road: strip 6 - 2/2 = 5 m. Floor = (10 - 2 - 2) x (10 - 5 - 2) = 6 x 3 = 18 < 20
+    const r = compute(
+      input({
+        plotXY: rectXY(10, 10),
+        buildingType: 'office',
+        frontages: [front(0, 2)],
+        zone: { ...zone, far: 1 },
+      }),
+    );
+    expect(r.envelopeMode).toBe('none');
+    expect(r.planes).toEqual([]);
+    expect(r.checks[0]).toMatchObject({ id: 'buildable-area', pass: false });
   });
   it('checks open space against the largest floor for homes only', () => {
     expect(run('condo').checks.map((c) => c.id)).toContain('open-largest-floor');
@@ -180,17 +182,6 @@ describe('compute edge cases', () => {
   it('uses the capped FAR as the FAR check limit', () => {
     const c = run('condo', { ...zone, far: 12 }).checks.find((k) => k.id === 'far')!;
     expect(c.limit).toBe(10);
-  });
-  it('notes an extra-large building', () => {
-    // 8 * 2000 = 16000 >= 10000; 8 * 400 = 3200
-    expect(run('condo').notes.some((n) => n.includes('extra-large'))).toBe(true);
-    const small = compute({
-      requestId: 1,
-      plot: rect(20, 20),
-      zone,
-      buildingType: 'condo',
-    });
-    expect(small.notes.some((n) => n.includes('extra-large'))).toBe(false);
   });
 });
 
@@ -211,15 +202,21 @@ describe('engine client', () => {
   it('drops stale requests, rejects on error replies and on worker errors', async () => {
     vi.stubGlobal('Worker', FakeWorker);
     const { runEngine } = await import('./client');
-    const input = { plot: rect(20, 20), zone, buildingType: 'condo' as const };
-    const first = runEngine(input);
-    const second = runEngine(input);
+    const req = {
+      plot: rect(20, 20),
+      zone,
+      buildingType: 'condo' as const,
+      frontages: [],
+      railDistanceM: null,
+    };
+    const first = runEngine(req);
+    const second = runEngine(req);
     await expect(first).resolves.toBeNull();
     const w = FakeWorker.last;
     w.onmessage?.({ data: { requestId: w.posted[1].requestId, error: 'bad plot' } });
     await expect(second).rejects.toThrow('bad plot');
 
-    const third = runEngine(input);
+    const third = runEngine(req);
     w.onerror?.({ message: 'worker crashed' });
     await expect(third).rejects.toThrow('worker crashed');
     vi.unstubAllGlobals();

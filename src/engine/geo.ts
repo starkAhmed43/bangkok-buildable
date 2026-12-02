@@ -105,3 +105,30 @@ export function normalizeRing(ring: XY[]): XY[] {
   if (signedArea(r) < 0) r = r.reverse();
   return r;
 }
+
+/** Ray-casting point-in-polygon test. */
+export function pointInRing(p: XY, ring: XY[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** Drop a closing duplicate point. Keeps input order. */
+export function openRing<T extends number[]>(ring: T[]): T[] {
+  const f = ring[0];
+  const l = ring[ring.length - 1];
+  return ring.length > 1 && f[0] === l[0] && f[1] === l[1] ? ring.slice(0, -1) : ring;
+}
+
+export function meanPoint(ring: LngLat[]): LngLat {
+  return [
+    ring.reduce((s, p) => s + p[0], 0) / ring.length,
+    ring.reduce((s, p) => s + p[1], 0) / ring.length,
+  ];
+}

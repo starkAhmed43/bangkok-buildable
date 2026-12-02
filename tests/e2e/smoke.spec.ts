@@ -39,6 +39,11 @@ test('a plot shows zone, area and a FAR check', async ({ page }) => {
   await expect(body).toContainText('Zone ย.10');
   await expect(body).toContainText(/(1,9\d\d|2,0\d\d) m²/);
   await expect(body.locator('.check', { hasText: 'Floor area ratio' })).toBeVisible();
+  await expect(body.locator('.frontage').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Rules' }).click();
+  await expect(body.locator('.rule', { hasText: 'Height' }).first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Envelope' }).click();
+  await expect(body.locator('.floors tbody tr').first()).toBeVisible();
   await page.waitForTimeout(2000);
   await page.screenshot({ path: process.env.SHOT ?? 'test-results/slice1.png' });
 });

@@ -37,6 +37,21 @@ SKIP_HW = {
 }
 RAIL = {"subway", "light_rail", "rail", "monorail"}
 PT_KEYS = ("train", "subway", "light_rail", "monorail")
+NEAR_LINE_M = 30
+NOT_OPEN = re.compile(r"under construction|proposed|planned|ระหว่างก่อสร้าง", re.I)
+NOT_OPEN_KEYS = ("construction", "proposed", "planned", "disused", "abandoned")
+
+
+def platform_status(tags, on_construction=False, on_operating=False):
+    """'construction' if the tags or the lines show the platform is not open, else 'operating'."""
+    text = " ".join(str(tags.get(k) or "") for k in ("name", "name:en", "note", "description"))
+    if (
+        tags.get("railway") in ("construction", "proposed")
+        or any(k in tags for k in NOT_OPEN_KEYS)
+        or NOT_OPEN.search(text)
+    ):
+        return "construction"
+    return "construction" if on_construction and not on_operating else "operating"
 
 
 def download() -> None:
@@ -79,7 +94,10 @@ def main() -> None:
         t = o.tags
         if o.is_node():
             if (
-                t.get("railway") == "station"
+                (
+                    t.get("railway") == "station"
+                    or (t.get("railway") == "construction" and t.get("construction") == "station")
+                )
                 and o.location.valid()
                 and allbox.contains(Point(o.lon, o.lat))
             ):
@@ -89,6 +107,7 @@ def main() -> None:
                         "name": t.get("name"),
                         "nameEn": t.get("name:en"),
                         "kind": "station",
+                        "tags": dict(t),
                         "geometry": Point(o.lon, o.lat),
                     }
                 )
@@ -116,6 +135,7 @@ def main() -> None:
                     "name": name,
                     "nameEn": name_en,
                     "kind": "platform",
+                    "tags": dict(t),
                     "geometry": Polygon(coords) if closed else LineString(coords),
                 }
             )
@@ -140,6 +160,7 @@ def main() -> None:
                     "id": o.id,
                     "n": name,
                     "ne": name_en,
+                    "ref": t.get("ref"),
                     "hw": hw,
                     "w": width(t.get("width")),
                     "ln": to_int(t.get("lanes")),
@@ -152,6 +173,16 @@ def main() -> None:
             )
     c.CACHE.mkdir(parents=True, exist_ok=True)
     gpd.GeoDataFrame(roads, crs=4326).to_file(c.CACHE / "roads.gpkg", driver="GPKG")
+    lines = gpd.GeoDataFrame(rail, crs=4326).to_crs(32647)
+    near = {
+        s: lines[lines.status == s].geometry.union_all().buffer(NEAR_LINE_M)
+        for s in ("construction", "operating")
+    }
+    for p in plat:
+        g = gpd.GeoSeries([p["geometry"]], crs=4326).to_crs(32647)[0]
+        p["status"] = platform_status(
+            p.pop("tags"), g.intersects(near["construction"]), g.intersects(near["operating"])
+        )
     for name, rows in (("rail", rail), ("platforms", plat)):
         g = gpd.GeoDataFrame(rows, crs=4326)
         g = g[g.intersects(allbox)]
