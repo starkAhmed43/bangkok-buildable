@@ -52,6 +52,8 @@ export interface Check {
   margin: number;
   clause: string;
   note?: string;
+  /** Text for the value column, when "value / limit" would mislead. */
+  shown?: string;
 }
 export interface FloorSlice {
   z0: number;

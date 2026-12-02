@@ -13,10 +13,11 @@ import type {
   RuleRow,
   WhatIf,
 } from '../types';
+import { num } from '../ui/format';
 import { bestDesign, usableM2 } from './designs';
 import type { Binding } from './rows';
 
-const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+const fmt = (n: number) => num(n);
 
 const LEAD: Record<Binding, string> = {
   far: 'The floor area ratio is the limit',
@@ -44,7 +45,8 @@ const capSentence = (d: Design) =>
 
 /** One plain sentence for a failing check. */
 function failSentence(c: DesignCheck, d: Design): string {
-  const n = (v: number) => Number(v.toFixed(1));
+  const n = (v: number) => num(v, 1);
+  if (c.id === 'core' && c.note) return c.note;
   if (c.id === 'use-condition') {
     if (c.label.includes('road width'))
       return `The use condition needs a ${n(c.limit)} m road; this one is ${n(c.value)} m.`;
@@ -74,7 +76,7 @@ export function bindingCard(
   if (failed.length)
     return {
       ruleId: failed[0].id,
-      title: failed.map((c) => c.label).join(', '),
+      title: failed[0].label,
       explanation: `No design passes. ${failed
         .slice(0, 2)
         .map((c) => failSentence(c, best))
@@ -94,11 +96,12 @@ export function bindingCard(
     return { ruleId: 'parking', title: tight.label, explanation: capSentence(best) };
   // The design may stop short of what the envelope or FAR allows. Then its own tightest check limits it.
   if (tight && short) {
-    const num = (v: number) => `${Number(v.toFixed(1))}${tight.unit ? ` ${tight.unit}` : ''}`;
+    const n1 = (v: number) => num(v, 1);
+    const show = (v: number) => `${n1(v)}${tight.unit ? ` ${tight.unit}` : ''}`;
     return {
       ruleId: tight.id,
       title: tight.label,
-      explanation: `${tight.label} limits the best design: it has ${num(tight.value)} against ${num(tight.limit)}.`,
+      explanation: `${tight.label} limits the best design: it has ${show(tight.value)} against ${show(tight.limit)}.`,
     };
   }
   const row = rows.find((r) => r.binding);
@@ -136,7 +139,7 @@ export function whatIfs(
   if (target && wider)
     tries.push({
       id: 'road',
-      label: `If the road were ${wider} m wide (now ${Number(target.widthM.toFixed(1))} m)`,
+      label: `If the road were ${wider} m wide (now ${num(target.widthM, 1)} m)`,
       apply: {
         frontages: input.frontages.map((f) =>
           f === target ? { ...f, widthM: wider, widthSrc: 'user' as const } : f,

@@ -67,10 +67,12 @@ function Floors({
   picked: number | null;
   onPick: (floor: number | null) => void;
 }) {
+  const below = basements(design);
+  const label = `Floors (${design.floors.length - below} above ground${below > 0 ? `, ${below} basement` : ''})`;
   return (
     <Collapsible.Root className="collapse">
       <Collapsible.Trigger className="collapse-trigger">
-        <ChevronDown size={14} aria-hidden /> Floors ({design.floors.length})
+        <ChevronDown size={14} aria-hidden /> {label}
       </Collapsible.Trigger>
       <Collapsible.Content>
         <ul className="floor-list" onMouseLeave={() => onPick(null)}>

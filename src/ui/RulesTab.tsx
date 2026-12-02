@@ -2,12 +2,14 @@ import * as Collapsible from '@radix-ui/react-collapsible';
 import { ChevronDown, Target } from 'lucide-react';
 import type { EngineResult } from '../types';
 import { meaningOf } from './glossary';
+import { firstMr, spellMr } from './mr';
 import { Term } from './parts';
 
 export default function RulesTab({ result }: { result: EngineResult }) {
+  const mr = firstMr(result.rules.map((r) => r.clause));
   return (
     <ul className="rules">
-      {result.rules.map((r) => (
+      {result.rules.map((r, i) => (
         <li key={r.id} className="rule" data-applies={r.applies}>
           <Collapsible.Root>
             <div className="rule-head">
@@ -26,7 +28,7 @@ export default function RulesTab({ result }: { result: EngineResult }) {
                     {r.titleTh}
                   </span>
                   <span className="value">{r.value}</span>
-                  <span className="clause">{r.clause}</span>
+                  <span className="clause">{i === mr ? spellMr(r.clause) : r.clause}</span>
                 </span>
               </Collapsible.Trigger>
               <Term th={r.titleTh} meaning={meaningOf(r.id)} label={r.title} />

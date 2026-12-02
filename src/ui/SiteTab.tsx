@@ -6,6 +6,7 @@ import type { BuildingType, EngineResult, LngLat, RoadFrontage, ZoneInfo } from 
 import CheckList from './CheckList';
 import Frontages from './Frontages';
 import { num } from './format';
+import { FAR_HINT } from './glossary';
 import { Facts, Qty, Section, Skeleton } from './parts';
 
 export const TYPES: [BuildingType, string][] = [
@@ -167,7 +168,7 @@ export default function SiteTab(p: SiteProps) {
                     </span>
                   </>,
                 ],
-                ['FAR limit', <Qty key="far" value={zone.far} digits={1} />],
+                ['FAR limit', <Qty key="far" value={zone.far} digits={1} />, FAR_HINT],
                 ['Max floor area', <Qty key="gfa" value={result.maxFloorAreaM2} unit="m²" />],
                 ['Min open space', <Qty key="os" value={result.minOpenSpaceM2} unit="m²" />],
                 [

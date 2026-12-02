@@ -29,9 +29,10 @@ export const PLANE_STYLE: Record<RulePlane['kind'], { label: string; color: stri
 };
 export const PLANE_KINDS = Object.keys(PLANE_STYLE) as RulePlane['kind'][];
 
-/** Panel width on desktop and the peek height of the phone sheet, shared with the map camera. */
+/** Panel width on desktop and the phone sheet heights, shared with the map camera. */
 export const PANEL_W = 400;
-export const SHEET_PEEK = 0.4;
+/** Phone sheet heights as a share of the screen. */
+export const SHEET = { peek: 0.4, middle: 0.6, full: 0.88 };
 export const PHONE_MAX_W = 767;
 
 export function applyTokens(root: HTMLElement = document.documentElement) {
@@ -44,5 +45,7 @@ export function applyTokens(root: HTMLElement = document.documentElement) {
   for (const [k, v] of Object.entries(USE_STYLE)) set(`use-${k}`, v.color);
   for (const [k, v] of Object.entries(PLANE_STYLE)) set(`plane-${k}`, v.color);
   set('panel-w', `${PANEL_W}px`);
-  set('sheet-peek', `${SHEET_PEEK * 100}dvh`);
+  set('sheet-peek', `${SHEET.peek * 100}dvh`);
+  set('sheet-middle', `${SHEET.middle * 100}dvh`);
+  set('sheet-full', `${SHEET.full * 100}dvh`);
 }

@@ -13,6 +13,7 @@ import {
   type UseCondition,
 } from '../rules/y10';
 import type { BuildingType, RoadFrontage, RuleRow } from '../types';
+import { num } from '../ui/format';
 import type { Edge, Variant } from './envelope';
 
 export type Binding =
@@ -51,7 +52,7 @@ export interface RowCtx {
   binding: Binding;
 }
 
-const m = (v: number, digits = 1): string => `${Number(v.toFixed(digits))}`;
+const m = (v: number, digits = 1): string => num(v, digits);
 const SRC = { osm: 'OSM tag', lanes: 'from lanes', class: 'class estimate', user: 'set by user' };
 
 function row(
@@ -120,7 +121,7 @@ export function buildRows(c: RowCtx): RuleRow[] {
     row(
       'far',
       zoneQuote(QUOTES.far, `${c.zone} limit: ${c.zoneFar} : 1`, c.zone),
-      `${c.far} : 1, up to ${m(c.tFarM2, 0)} m². The mass uses ${m(c.usableM2, 0)} m².`,
+      `${c.far} : 1, up to ${m(c.tFarM2, 0)} m². The envelope holds ${m(c.usableM2, 0)} m².`,
       true,
       is('far'),
     ),
@@ -265,7 +266,7 @@ export function buildRows(c: RowCtx): RuleRow[] {
       'access',
       QUOTES.access,
       c.access
-        ? `Needs ${ACCESS.frontageM} m of frontage on a road of ${c.access.roadM} m or more. Plot has ${m(c.access.frontM)} m on a road of ${m(c.access.widthM)} m.${c.accessCapM2 === null ? '' : ` A building over ${ACCESS.bigAreaM2.toLocaleString('en-US')} m² needs a road of ${ACCESS.bigRoadM} m or more, so the high-rise stops at ${Math.round(c.accessCapM2).toLocaleString('en-US')} m².`}`
+        ? `Needs ${ACCESS.frontageM} m of frontage on a road of ${c.access.roadM} m or more. Plot has ${m(c.access.frontM)} m on a road of ${m(c.access.widthM)} m.${c.accessCapM2 === null ? '' : ` A building over ${num(ACCESS.bigAreaM2)} m² needs a road of ${ACCESS.bigRoadM} m or more, so the high-rise stops at ${num(c.accessCapM2)} m².`}`
         : 'Only for a building of 23 m or more, or 10,000 m² or more.',
       c.access !== null,
       is('cap'),

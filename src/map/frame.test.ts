@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LngLat, RoadFrontage } from '../types';
-import { cameraFor, frontBearing } from './frame';
+import { cameraBearing, cameraFor, frontBearing } from './frame';
 
 // Edge 0 runs along the south side, edge 2 along the north side.
 const ring: LngLat[] = [
@@ -55,5 +55,40 @@ describe('cameraFor', () => {
     const { zoom, center } = cameraFor(plot, 4000, 0.9, 0);
     expect(zoom).toBe(18.2);
     expect(center[0]).toBeCloseTo(100.5 + 20 / (111320 * Math.cos((lat * Math.PI) / 180)), 6);
+  });
+});
+
+describe('cameraBearing', () => {
+  const tower = (lng: number, lat: number, h: number): GeoJSON.Feature => ({
+    type: 'Feature',
+    properties: { h },
+    geometry: {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [lng, lat],
+          [lng + 0.0001, lat],
+          [lng + 0.0001, lat + 0.0001],
+          [lng, lat],
+        ],
+      ],
+    },
+  });
+  it('keeps the frontage side when nothing blocks the view', () => {
+    expect(cameraBearing(ring, [road(0, 12)], [])).toBeCloseTo(0, 5);
+  });
+  it('turns to a side view when towers stand between the road and the plot', () => {
+    // The road is south, so the camera stands south. Towers just south of the plot block it.
+    const wall = [tower(100.0003, 12.9996, 120), tower(100.0006, 12.9996, 120)];
+    const b = cameraBearing(ring, [road(0, 12)], wall);
+    expect([90, 270]).toContain(Math.round(b));
+  });
+});
+
+describe('cameraFor with a roof to fit', () => {
+  it('zooms out for a tall envelope', () => {
+    const flat = cameraFor(ring, 300, 0.6, 0, { freeHeightPx: 300, heightM: 0 });
+    const tall = cameraFor(ring, 300, 0.6, 0, { freeHeightPx: 300, heightM: 200 });
+    expect(tall.zoom).toBeLessThan(flat.zoom);
   });
 });

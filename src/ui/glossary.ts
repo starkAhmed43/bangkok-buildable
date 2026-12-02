@@ -1,7 +1,11 @@
+/** The floor area ratio in plain words. */
+export const FAR_HINT =
+  'Floor area ratio: total floor area divided by plot area. A limit of 8 : 1 means the floor area may be up to 8 times the plot area.';
+
 /** One-line meanings for rule terms, matched on the start of the rule id. */
 const MEANINGS: [string, string][] = [
   ['far-cap', 'The national upper limit on total floor area for high-rise buildings.'],
-  ['far', 'Total floor area divided by plot area.'],
+  ['far', FAR_HINT],
   ['osr', 'Open space divided by total floor area.'],
   ['pervious', 'Ground that lets water soak in and holds plants.'],
   ['parking', 'The number of car stalls a building must provide.'],

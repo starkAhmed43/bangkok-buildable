@@ -32,14 +32,18 @@ export function Badge({ pass }: { pass: boolean }) {
   );
 }
 
-/** Margin to the limit, in words: "1.2 m spare" or "0.8 m over". */
+/** Margin to the limit, in words: "1.2 m spare" or "0.8 m over". A very large margin reads "well within". */
 export function Margin({ check }: { check: Check }) {
+  if (!Number.isFinite(check.limit) || (check.limit === 0 && check.margin === 0)) return null;
   const unit = check.unit ? ` ${check.unit}` : '';
+  const wide = check.limit > 0 && check.margin > 10 * check.limit;
   return (
     <span className="margin" data-pass={check.pass}>
-      {check.margin >= 0
-        ? `+${num(check.margin, 1)}${unit} spare`
-        : `${num(-check.margin, 1)}${unit} over`}
+      {wide
+        ? 'Well within the limit'
+        : check.margin >= 0
+          ? `+${num(check.margin, 1)}${unit} spare`
+          : `${num(-check.margin, 1)}${unit} over`}
     </span>
   );
 }
@@ -53,12 +57,15 @@ export function Section({ title, children }: { title: string; children: ReactNod
   );
 }
 
-export function Facts({ rows }: { rows: [string, ReactNode][] }) {
+export function Facts({ rows }: { rows: [string, ReactNode, string?][] }) {
   return (
     <dl className="facts">
-      {rows.map(([label, value]) => (
+      {rows.map(([label, value, hint]) => (
         <div key={label} className="fact">
-          <dt>{label}</dt>
+          <dt>
+            {label}
+            {hint && <Term meaning={hint} label={label} />}
+          </dt>
           <dd>{value}</dd>
         </div>
       ))}
@@ -67,7 +74,7 @@ export function Facts({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 /** The info icon next to a rule term. A tap or click opens the tip, so touch screens work. */
-export function Term({ th, meaning, label }: { th: string; meaning?: string; label: string }) {
+export function Term({ th, meaning, label }: { th?: string; meaning?: string; label: string }) {
   const [open, setOpen] = useState(false);
   return (
     <Tooltip.Root open={open} onOpenChange={setOpen}>
@@ -83,9 +90,11 @@ export function Term({ th, meaning, label }: { th: string; meaning?: string; lab
       </Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Content className="tip" side="top" sideOffset={6} collisionPadding={8}>
-          <span lang="th" className="tip-th">
-            {th}
-          </span>
+          {th && (
+            <span lang="th" className="tip-th">
+              {th}
+            </span>
+          )}
           {meaning && <span>{meaning}</span>}
           <Tooltip.Arrow className="tip-arrow" />
         </Tooltip.Content>
@@ -105,9 +114,9 @@ export function Skeleton({ lines = 4, label }: { lines?: number; label: string }
   );
 }
 
-export function Spinner({ label }: { label: string }) {
+export function Spinner({ label, className }: { label: string; className?: string }) {
   return (
-    <span className="spinner-text" role="status">
+    <span className={`spinner-text ${className ?? ''}`} role="status">
       <LoaderCircle size={14} className="spin" aria-hidden />
       {label}
     </span>

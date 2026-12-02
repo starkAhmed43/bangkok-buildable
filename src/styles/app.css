@@ -817,6 +817,10 @@ h3 + .empty-note {
   border-radius: 999px;
   background: var(--grey-100);
 }
+.status-chip {
+  align-self: flex-start;
+  margin: var(--s-2) var(--s-4) 0;
+}
 .spin {
   animation: spin 1s linear infinite;
 }
@@ -878,8 +882,11 @@ h3 + .empty-note {
     box-shadow: var(--shadow-2);
     transition: height 0.2s;
   }
+  .panel[data-sheet="middle"] {
+    height: var(--sheet-middle, 60dvh);
+  }
   .panel[data-sheet="full"] {
-    height: 88dvh;
+    height: var(--sheet-full, 88dvh);
   }
   .map {
     position: fixed;
@@ -891,9 +898,11 @@ h3 + .empty-note {
   }
   .sheet-handle {
     display: flex;
+    align-items: center;
     justify-content: center;
     width: 100%;
-    padding: var(--s-2) 0 var(--s-1);
+    min-height: 44px;
+    padding: 0;
     border: 0;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
     background: none;
@@ -911,7 +920,11 @@ h3 + .empty-note {
     padding-bottom: var(--s-2);
   }
   .panel-head p {
-    display: none;
+    margin-top: 0;
+    font-size: var(--t-xs);
+  }
+  .status-chip {
+    margin: var(--s-1) var(--s-3) 0;
   }
   .tab {
     flex-direction: column;
@@ -924,5 +937,47 @@ h3 + .empty-note {
   }
   .error-block {
     margin: 0 var(--s-3) var(--s-2);
+  }
+
+  /* Touch targets of at least 44 px */
+  button,
+  .tab,
+  .info,
+  input[type="number"],
+  input[type="date"],
+  select {
+    min-height: 44px;
+  }
+  .info {
+    width: 44px;
+  }
+  .collapse-trigger,
+  .rule-trigger,
+  .floor-list button {
+    min-height: 44px;
+  }
+  .toggle,
+  .legend label,
+  .shadow-controls label:not(.toggle) {
+    min-height: 44px;
+  }
+  input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+  }
+  input[type="range"] {
+    min-height: 44px;
+  }
+  .slider {
+    height: 44px;
+  }
+  .slider-thumb::before {
+    content: "";
+    position: absolute;
+    inset: -12px;
+  }
+  .maplibregl-ctrl-group button {
+    width: 44px;
+    height: 44px;
   }
 }

@@ -4,9 +4,38 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Bangkok Buildable</title>
+    <style>
+      body {
+        margin: 0;
+        background: #eef0f3;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+        color: #1f2933;
+      }
+      .shell {
+        display: grid;
+        height: 100vh;
+        place-content: center;
+        gap: 4px;
+        text-align: center;
+      }
+      .shell h1 {
+        margin: 0;
+        font-size: 20px;
+      }
+      .shell p {
+        margin: 0;
+        color: #52606d;
+        font-size: 14px;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="shell">
+        <h1>Bangkok Buildable</h1>
+        <p>Loading map…</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

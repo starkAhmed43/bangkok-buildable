@@ -7,7 +7,7 @@ import type { PlotDraw } from '../map/draw';
 import { cameraFor, FRAME_PITCH, MAX_FRAME_ZOOM } from '../map/frame';
 import { withoutOverlap } from '../map/overlap';
 import type { LngLat } from '../types';
-import { PANEL_W, PHONE_MAX_W, SHEET_PEEK } from './tokens';
+import { PANEL_W, PHONE_MAX_W, SHEET } from './tokens';
 
 // Vite must bundle the worker with its shared chunk, so pass its URL explicitly.
 maplibregl.setWorkerUrl(workerUrl);
@@ -19,9 +19,14 @@ export interface MapHandle extends PlotDraw {
   /**
    * Show the plot in the free part of the map, clear of the panel or sheet.
    * A bearing tilts the view and turns it, with the plot at about a third of the free width.
-   * Null fits the plot, flat and north up.
+   * Null fits the plot, flat and north up. The zoom keeps the top of the envelope in view.
    */
-  frame(ring: LngLat[], bearing: number | null): void;
+  frame(
+    ring: LngLat[],
+    bearing: number | null,
+    /** Sheet height (share of the screen, phone) and the envelope height in metres. */
+    view?: { sheet: number; heightM: number },
+  ): void;
   /** Add the three.js layer below the drawing layers. Does nothing if it is there. */
   add3d(layer: maplibregl.CustomLayerInterface): void;
   /** Mark one plot edge on the map. Null removes the mark. */
@@ -62,9 +67,21 @@ export default function MapView({ onPlot, handle }: Props) {
       center: START_CENTER,
       zoom: 15,
       pitch: debug3d ? 60 : 0,
+      attributionControl: false,
     });
     map.addControl(new maplibregl.NavigationControl(), 'top-left');
+    // On a phone the attribution sits at the top, so it does not cover the map above the sheet.
+    map.addControl(
+      new maplibregl.AttributionControl({ compact: true }),
+      window.innerWidth <= PHONE_MAX_W ? 'top-right' : 'bottom-right',
+    );
     map.on('load', () => {
+      // Start the compact attribution folded, so it shows as one small icon.
+      if (window.innerWidth <= PHONE_MAX_W) {
+        const attrib = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+        attrib?.classList.remove('maplibregl-compact-show');
+        attrib?.removeAttribute('open');
+      }
       map.addSource('y10', {
         type: 'geojson',
         data: `${import.meta.env.BASE_URL}data/y10-areas.geojson`,
@@ -87,10 +104,24 @@ export default function MapView({ onPlot, handle }: Props) {
         type: 'fill-extrusion',
         source: 'context',
         minzoom: 14,
+        filter: ['!=', ['get', 'near'], 1],
         paint: {
           'fill-extrusion-color': ['case', ['==', ['get', 's'], 3], '#dedede', '#c6c6c6'],
           'fill-extrusion-height': ['get', 'h'],
           'fill-extrusion-opacity': 0.9,
+        },
+      });
+      // Buildings next to the plot are see-through, so they do not hide the design.
+      map.addLayer({
+        id: 'context-near',
+        type: 'fill-extrusion',
+        source: 'context',
+        minzoom: 14,
+        filter: ['==', ['get', 'near'], 1],
+        paint: {
+          'fill-extrusion-color': '#c6c6c6',
+          'fill-extrusion-height': ['get', 'h'],
+          'fill-extrusion-opacity': 0.25,
         },
       });
       const source = map.getSource('context') as maplibregl.GeoJSONSource;
@@ -186,13 +217,15 @@ export default function MapView({ onPlot, handle }: Props) {
           if (ring) turf ??= await import('@turf/turf');
           showBuildings();
         },
-        frame: (ring, bearing) => {
+        frame: (ring, bearing, view) => {
           const lngs = ring.map((p) => p[0]);
           const lats = ring.map((p) => p[1]);
           const phone = window.innerWidth <= PHONE_MAX_W;
           const edge = 32;
+          // A tall sheet hides most of the map, so the view fits the middle height at most.
+          const sheet = Math.min(view?.sheet ?? SHEET.peek, SHEET.middle);
           const padding = phone
-            ? { top: 72, left: edge, right: edge, bottom: window.innerHeight * SHEET_PEEK + edge }
+            ? { top: 72, left: edge, right: edge, bottom: window.innerHeight * sheet + edge }
             : { top: 72, left: 72, bottom: edge, right: PANEL_W + edge };
           if (bearing !== null) {
             const free = window.innerWidth - padding.left - padding.right;
@@ -201,6 +234,10 @@ export default function MapView({ onPlot, handle }: Props) {
               free,
               phone ? PLOT_SHARE.phone : PLOT_SHARE.desktop,
               bearing,
+              {
+                freeHeightPx: window.innerHeight - padding.top - padding.bottom,
+                heightM: view?.heightM ?? 0,
+              },
             );
             map.easeTo({ center, zoom, pitch: FRAME_PITCH, bearing, padding, duration: 900 });
             return;
@@ -238,8 +275,10 @@ export default function MapView({ onPlot, handle }: Props) {
             (platform && buffer?.(platform, RING_M, { units: 'meters', steps: 24 })) || EMPTY,
           );
         },
-        showContext: (on) =>
-          map.setLayoutProperty('context-buildings', 'visibility', on ? 'visible' : 'none'),
+        showContext: (on) => {
+          for (const id of ['context-buildings', 'context-near'])
+            map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+        },
         showConstruction: (on) => {
           construction = on;
           showRail();

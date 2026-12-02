@@ -8,7 +8,8 @@ type PlaneKind = RulePlane['kind'];
 const MODE_TEXT = {
   'high-rise':
     'High-rise. The building is 23 m or taller, or 10,000 m² or larger. It keeps 6 m clear of the plot lines and public roads.',
-  'low-rise': 'Low-rise. The building is below 23 m. Side and rear setbacks follow MR 55.',
+  'low-rise':
+    'Low-rise. The building is below 23 m. Side and rear setbacks follow Ministerial Regulation (MR) 55.',
   none: 'No building space. The rules leave no room for a building on this plot.',
 };
 

@@ -27,20 +27,38 @@ export interface PanelProps {
   result: EngineResult | null;
   /** The site data or the engine is still working. */
   busy: boolean;
+  /** One line that names the pending work, or null. */
+  status: string | null;
+  onSheet: (h: SheetHeight) => void;
   error?: string;
   onRetry: () => void;
 }
 
-function Sheet({ children }: { children: React.ReactNode }) {
-  const [full, setFull] = useState(false);
+const HEIGHTS = ['peek', 'middle', 'full'] as const;
+export type SheetHeight = (typeof HEIGHTS)[number];
+
+/** The phone sheet. Drag the handle up or down, or tap it, to change the height. */
+function Sheet({
+  children,
+  onHeight,
+}: {
+  children: React.ReactNode;
+  onHeight: (h: SheetHeight) => void;
+}) {
+  const [height, setHeight] = useState<SheetHeight>('peek');
   const start = useRef<number | null>(null);
+  const move = (step: number) =>
+    setHeight((h) => HEIGHTS[(HEIGHTS.indexOf(h) + step + HEIGHTS.length) % HEIGHTS.length]);
+  const clamp = (step: number) =>
+    setHeight((h) => HEIGHTS[Math.min(2, Math.max(0, HEIGHTS.indexOf(h) + step))]);
+  useEffect(() => onHeight(height), [height, onHeight]);
   return (
-    <aside className="panel" data-sheet={full ? 'full' : 'peek'}>
+    <aside className="panel" data-sheet={height}>
       <button
         type="button"
         className="sheet-handle"
-        aria-label={full ? 'Show more map' : 'Show more panel'}
-        aria-expanded={full}
+        aria-label={height === 'full' ? 'Show more map' : 'Show more panel'}
+        aria-expanded={height !== 'peek'}
         onPointerDown={(e) => {
           start.current = e.clientY;
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -49,9 +67,10 @@ function Sheet({ children }: { children: React.ReactNode }) {
           if (start.current === null) return;
           const dy = e.clientY - start.current;
           start.current = null;
-          setFull(Math.abs(dy) < DRAG_PX ? (f) => !f : dy < 0);
+          if (Math.abs(dy) < DRAG_PX) move(1);
+          else clamp(dy < 0 ? 1 : -1);
         }}
-        onClick={(e) => e.detail === 0 && setFull((f) => !f)}
+        onClick={(e) => e.detail === 0 && move(1)}
       >
         <span aria-hidden />
       </button>
@@ -66,6 +85,8 @@ export default function Panel({
   designs,
   result,
   busy,
+  status,
+  onSheet,
   error,
   onRetry,
 }: PanelProps) {
@@ -90,13 +111,12 @@ export default function Panel({
   }, [result]);
   return (
     <Tooltip.Provider delayDuration={150}>
-      <Sheet>
+      <Sheet onHeight={onSheet}>
         <header className="panel-head">
           <div>
             <h1>Bangkok Buildable</h1>
             <p>What you may build on a plot in Bangkok zone ย.10.</p>
           </div>
-          {updating && <Spinner label="Updating…" />}
         </header>
         {error && <ErrorBlock message={error} onRetry={onRetry} />}
         <Tabs.Root defaultValue="site" className="tabs-root" ref={tabsRoot}>
@@ -108,6 +128,7 @@ export default function Panel({
               </Tabs.Trigger>
             ))}
           </Tabs.List>
+          {status && <Spinner label={status} className="status-chip" />}
           <Tabs.Content value="site" className="tab-body" data-updating={updating}>
             <SiteTab {...site} />
           </Tabs.Content>

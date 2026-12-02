@@ -44,6 +44,7 @@ import type {
   FloorUse,
   XY,
 } from '../types';
+import { num } from '../ui/format';
 import { check, EPS, openSpaceLargestFloorCheck } from './checks';
 import { intersect, outsideArea, ringsArea } from './clip';
 import type { Edge, Variant } from './envelope';
@@ -97,7 +98,7 @@ export interface DesignCtx {
 }
 
 const ENVELOPE_CLAUSE = 'Envelope: MR 55 ข้อ 41-50; MR 33 ข้อ 4';
-const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+const fmt = (n: number) => num(n);
 
 interface Layer {
   use: FloorUse;
@@ -120,6 +121,8 @@ interface Plan {
   basement: number;
   /** Floor area of all basement floors. It counts in FAR like every other floor. */
   basementM2: number;
+  /** The footprint of each basement floor. It is smaller than the envelope floor when basements would use up the floor area limit. */
+  basementRings: XY[][];
   /** Parking floor area left out of FAR and OSR: the extra public stalls (Plan ข้อ 54 para 2). */
   exemptM2: number;
   /** Floors left out at the top so that the parking fits in the basement cap. */
@@ -198,7 +201,10 @@ function coreAt(g: Geo, rings: XY[][], sharePct: number): XY[] | null {
 
 /** Indexes of the floors (basements first) where no core fits. */
 function coreFailOf(g: Geo, plan: Plan): number[] {
-  const rings = [...Array(plan.basement).fill(g.e0), ...plan.layers.map((l) => l.rings)];
+  const rings = [
+    ...Array(plan.basement).fill(plan.basementRings),
+    ...plan.layers.map((l) => l.rings),
+  ];
   return rings.flatMap((r, i) => (coreAt(g, r, plan.coreShare!) ? [] : [i]));
 }
 
@@ -307,13 +313,15 @@ function tallPlan(g: Geo, kind: string, p: P): Plan | null {
   const exemptStallsM2 = ctx.publicStalls * STALL_M2;
   const gross = p.unit ?? 0;
   const perFloor = (area: number) => Math.floor((area * (1 - p.core / 100)) / STALL_M2);
-  const perBasement = perFloor(baseM2);
   // A scaled-down design: `p.cap` limits the floor area, `p.rooms` the hotel rooms.
   const limit = Math.min(ctx.limitM2 + exemptStallsM2, p.cap ?? Number.POSITIVE_INFINITY);
   const useCap = p.rooms ? { use: 'hotel' as const, m2: p.rooms * gross } : undefined;
   /** The plan with `b` basement floors, and at most `keep` floors above. Basements use floor area. */
   const withBasements = (b: number, keep = Number.POSITIVE_INFINITY): Plan | null => {
-    const all = stack(g, footprint, use, limit - b * baseM2, useCap);
+    // Basements count in FAR. They take at most half of the floor area limit.
+    const basementRings = b * baseM2 > limit / 2 ? shrinkTo(e0, e0, limit / (2 * b)) : e0;
+    const bM2 = ringsArea(basementRings);
+    const all = stack(g, footprint, use, limit - b * bM2, useCap);
     const layers = all.slice(0, keep);
     if (layers.length === 0) return null;
     const gfa = layers.reduce((s, l) => s + l.area, 0);
@@ -334,13 +342,14 @@ function tallPlan(g: Geo, kind: string, p: P): Plan | null {
       });
     const target = Math.max(required, Math.ceil(MARKET_STALLS_PER_UNIT * (homes + rooms)));
     const provided = inBasement
-      ? b * perBasement
+      ? b * perFloor(bM2)
       : layers.filter((l) => l.use === 'parking').reduce((s, l) => s + perFloor(l.area), 0);
-    const parkingM2 = b * baseM2 + sumUse(layers, 'parking');
+    const parkingM2 = b * bM2 + sumUse(layers, 'parking');
     return {
       layers,
       basement: b,
-      basementM2: b * baseM2,
+      basementM2: b * bM2,
+      basementRings,
       exemptM2: Math.min(exemptStallsM2, parkingM2),
       trimmed: all.length - layers.length,
       coreShare: p.core,
@@ -350,7 +359,7 @@ function tallPlan(g: Geo, kind: string, p: P): Plan | null {
       provided,
     };
   };
-  if (!inBasement || perBasement <= 0) return withBasements(0);
+  if (!inBasement || perFloor(baseM2) <= 0) return withBasements(0);
   // The fewest basement floors that give the stalls, up to the cap.
   let plan: Plan | null = null;
   for (let b = 0; b <= MAX_BASEMENTS; b++) {
@@ -459,6 +468,7 @@ function housePlan(g: Geo, kind: string, p: P): Plan | null {
     layers,
     basement: 0,
     basementM2: 0,
+    basementRings: e0,
     exemptM2: 0,
     trimmed: 0,
     coreShare: null,
@@ -492,6 +502,22 @@ const largest = (areas: number[], offset: number) => {
   return areas.flatMap((a, i) => (a >= top - 0.5 ? [i + offset] : []));
 };
 
+/** Floor names as the panel shows them: B2, B1, 1, 2... Basements come first. */
+const floorLabel = (plan: Plan, i: number) =>
+  i < plan.basement ? `B${plan.basement - i}` : `${i - plan.basement + 1}`;
+
+/** "Floors 9-13 are", "Floor 4 is", "Floors 2, 5-6 are". Runs of floors join. */
+export function floorRange(names: string[]): string {
+  const parts: string[] = [];
+  for (let i = 0; i < names.length; i++) {
+    let j = i;
+    while (Number(names[j + 1]) === Number(names[j]) + 1) j++;
+    parts.push(j > i ? `${names[i]}-${names[j]}` : names[i]);
+    i = j;
+  }
+  return `${names.length > 1 ? 'Floors' : 'Floor'} ${parts.join(', ')} ${names.length > 1 ? 'are' : 'is'}`;
+}
+
 /**
  * All checks of a plan. `envFail` and `coreFail` index into the floor list (basements first).
  * The search assumes both are empty. The chosen plan gets them from the real geometry.
@@ -515,7 +541,7 @@ function checksOf(g: Geo, plan: Plan, envFail: number[], coreFail: number[]): De
   );
   const farNotes = [
     ctx.bonusFar > 0
-      ? `Base ${ctx.baseFar} plus a bonus of ${Number(ctx.bonusFar.toFixed(2))} (Plan ข้อ 51-57).`
+      ? `Base ${ctx.baseFar} plus a bonus of ${num(ctx.bonusFar, 2)} (Plan ข้อ 51-57).`
       : '',
     plan.exemptM2 > 0
       ? `The ${fmt(plan.exemptM2)} m² of extra public parking is not counted (Plan ข้อ 54).`
@@ -571,7 +597,7 @@ function checksOf(g: Geo, plan: Plan, envFail: number[], coreFail: number[]): De
   const outside = envFail.length;
   out.push(
     dc(
-      check('envelope', 'Floors inside the envelope', outside, 0, 'floors', ENVELOPE_CLAUSE, true),
+      check('envelope', 'Floors outside the envelope', outside, 0, 'floors', ENVELOPE_CLAUSE, true),
       envFail,
     ),
     dc(
@@ -618,22 +644,31 @@ function checksOf(g: Geo, plan: Plan, envFail: number[], coreFail: number[]): De
     const v = plan.coreShare;
     const { min, max } = CORE_SHARE_PCT;
     const margin = Math.min(v - min, max - v);
+    const range = `${min}-${max}%`;
+    const base = check(
+      'core',
+      'Core share',
+      v,
+      v > max ? max : min,
+      '%',
+      `Core ${min} to ${max}% of floor area (assumed)`,
+      false,
+      'The core holds lifts, stairs and shafts.',
+    );
     out.push(
       dc(
-        {
-          ...check(
-            'core',
-            `Core share ${v}% (range ${min}-${max}%)`,
-            v,
-            v > max ? max : min,
-            '%',
-            `Core ${min} to ${max}% of floor area (assumed)`,
-            false,
-          ),
-          pass: margin >= -EPS && coreFail.length === 0,
-          margin,
-          note: 'The core holds lifts, stairs and shafts.',
-        },
+        coreFail.length === 0
+          ? { ...base, pass: margin >= -EPS, margin, shown: `${v}% (range ${range})` }
+          : {
+              // On the failing floors no core fits, so the share there is 0.
+              ...base,
+              value: 0,
+              limit: min,
+              pass: false,
+              margin: -min,
+              shown: `0% on those floors (range ${range})`,
+              note: `${floorRange(coreFail.map((i) => floorLabel(plan, i)))} too narrow for a ${min}-${max}% core.`,
+            },
         coreFail,
       ),
     );
@@ -939,7 +974,7 @@ function houseKinds(g: Geo): Kind[] {
     const r = c.plan.row!;
     return `${c.plan.units} ${noun} units, each ${r.unitW} m wide and ${r.depth} m deep, in ${r.rows} ${r.rows === 1 ? 'row' : 'rows'}. ${c.plan.layers.length} floors, ${fmt(c.gfa)} m². ${extra(r, c)}`.trim();
   };
-  const rearSay = (r: RowInfo) => `The rear yard is ${Number(r.rearM.toFixed(1))} m.`;
+  const rearSay = (r: RowInfo) => `The rear yard is ${num(r.rearM, 1)} m.`;
   return [
     {
       id: 'row',
@@ -974,14 +1009,13 @@ function houseKinds(g: Geo): Kind[] {
 function finish(g: Geo, kind: Kind, c: Cand): Design {
   const { ctx } = g;
   const { plan } = c;
-  const e0 = g.e0;
   const floors: DesignFloor[] = [];
-  const base = ringsArea(e0);
+  const base = plan.basement > 0 ? plan.basementM2 / plan.basement : 0;
   for (let i = plan.basement; i >= 1; i--)
     floors.push({
       z0: -BASEMENT_FLOOR_M * i,
       z1: -BASEMENT_FLOOR_M * (i - 1),
-      rings: e0,
+      rings: plan.basementRings,
       use: 'parking',
       areaM2: base,
       core: null,

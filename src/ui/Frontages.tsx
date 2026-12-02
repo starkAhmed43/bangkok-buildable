@@ -77,7 +77,7 @@ export default function Frontages({ edgeCount, frontages, onChange, onHover }: P
               onMouseLeave={() => onHover(null)}
             >
               <span className="label">
-                Edge {f.edge + 1}: {f.name ?? 'Road without a name'}
+                Edge {f.edge + 1}: {f.name ?? 'Unnamed road'}
               </span>
               <WidthInput edge={f.edge} widthM={f.widthM} onValid={(w) => edit(f.edge, w)} />
               <button

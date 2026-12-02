@@ -33,6 +33,7 @@ import type {
   RulePlane,
   XY,
 } from '../types';
+import { num } from '../ui/format';
 import { check, EPS, openSpaceLargestFloorCheck } from './checks';
 import { band, cut, ringsArea } from './clip';
 import { bestDesign, buildDesigns } from './designs';
@@ -133,6 +134,7 @@ export function compute(input: EngineInput, withWhatIfs = true): EngineResult {
           margin: 0,
           clause: FAR_CLAUSE,
           note: 'This zone allows no private building under the plan.',
+          shown: 'No building allowed',
         },
       ],
       notes: preview,
@@ -390,13 +392,13 @@ export function compute(input: EngineInput, withWhatIfs = true): EngineResult {
   if (env.length > 0) notes.push(variantNote(variant, mass.floors, accessOk));
   if (env.length > 0 && usable < tFar - 1)
     notes.push(
-      `The envelope holds ${Math.round(usable)} m² of floor area. The FAR limit is ${Math.round(tFar)} m².`,
+      `The envelope holds ${num(usable)} m² of floor area. The FAR limit is ${num(tFar)} m².`,
     );
   if (env.length > 0 && env.at(-1)!.z1 + heights[env.length] > MAX_ENVELOPE_M)
     notes.push(`The envelope stops at ${MAX_ENVELOPE_M} m.`);
   if (bonus.bonusFar > 0)
     notes.push(
-      `FAR bonus of ${Number(bonus.bonusFar.toFixed(2))} added to the base ${zone.far}. All bonuses together stay within 20% of the base (${BONUS_CAP_CLAUSE}).`,
+      `FAR bonus of ${num(bonus.bonusFar, 2)} added to the base ${zone.far}. All bonuses together stay within 20% of the base (${BONUS_CAP_CLAUSE}).`,
     );
   notes.push(...preview);
 
@@ -512,7 +514,7 @@ function buildPlanes(
     if (d > 0)
       planes.push({
         id: `setback-${i}`,
-        label: `Road setback, edge ${i + 1}: ${Number(d.toFixed(2))} m`,
+        label: `Road setback, edge ${i + 1}: ${num(d, 2)} m`,
         kind: 'setback',
         polygon: [at(e.a, d, 0), at(e.b, d, 0), at(e.b, d, topM), at(e.a, d, topM)],
       });

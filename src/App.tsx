@@ -4,13 +4,13 @@ import type { Platform } from './data/rail';
 import type { SamplePlot } from './data/samples';
 import { runEngine } from './engine/client';
 import { deriveEdits, type Edits } from './engine/edits';
-import { frontBearing } from './map/frame';
+import { cameraBearing } from './map/frame';
 import { bangkokAt, sunPosition } from './map/sun';
 import { FAR_CAP } from './rules/y10';
 import type { BuildingType, EngineResult, LngLat, RoadFrontage, WhatIf, ZoneInfo } from './types';
 import MapView, { type MapHandle } from './ui/MapView';
-import Panel from './ui/Panel';
-import { PLANE_KINDS } from './ui/tokens';
+import Panel, { type SheetHeight } from './ui/Panel';
+import { PLANE_KINDS, SHEET } from './ui/tokens';
 
 type Scene = typeof import('./map/scene3d');
 type PlaneKind = (typeof PLANE_KINDS)[number];
@@ -26,6 +26,7 @@ interface Site {
 }
 
 const SHADOW_RADIUS_M = 400;
+const TEST = new URLSearchParams(location.search).has('test');
 
 export default function App() {
   const handle = useRef<MapHandle | null>(null);
@@ -48,6 +49,9 @@ export default function App() {
   const [failing, setFailing] = useState<ReadonlySet<number>>(new Set());
   const [picked, setPicked] = useState<number | null>(null);
   const [shadowsOn, setShadowsOn] = useState(false);
+  const [shadowError, setShadowError] = useState<string>();
+  const [sheet, setSheet] = useState<SheetHeight>('peek');
+  const bearing = useRef<number | null>(null);
   const [sunDate, setSunDate] = useState(() => bangkokAt(new Date(), 15));
   const changePlot = useCallback((ring: LngLat[] | null) => {
     setPlot(ring);
@@ -151,13 +155,24 @@ export default function App() {
     threeLayer.setShadows(shadowsOn);
     if (!shadowsOn || !plot || !origin) {
       threeLayer.setGroup('context', []);
+      setShadowError(undefined);
       return;
     }
-    const build = () =>
-      threeLayer.setGroup(
-        'context',
-        buildContextMeshes(getBuildings().features, origin, SHADOW_RADIUS_M, plot),
-      );
+    const build = () => {
+      try {
+        const meshes = buildContextMeshes(getBuildings().features, origin, SHADOW_RADIUS_M, plot);
+        threeLayer.setGroup('context', meshes);
+        setShadowError(undefined);
+        if (TEST) (globalThis as Record<string, unknown>).__contextMeshes = meshes.length;
+      } catch {
+        // Keep the flat buildings on the map when the shadow buildings fail.
+        threeLayer.setGroup('context', []);
+        handle.current?.showContext(true);
+        setShadowError(
+          'Shadows could not be drawn for this plot. The flat buildings stay on the map.',
+        );
+      }
+    };
     // Load the cells first, so shadows from buildings up to 400 m away are in place.
     let current = true;
     const unsubscribe = onBuildings(build);
@@ -187,6 +202,7 @@ export default function App() {
     changeType(sample.buildingType);
     edits.current = null;
     tilted.current = false;
+    bearing.current = null;
     handle.current?.frame(sample.plot, null);
     handle.current?.setPlot(sample.plot);
   };
@@ -206,9 +222,22 @@ export default function App() {
   useEffect(() => {
     if (plot && result && site?.plot === plot && !tilted.current) {
       tilted.current = true;
-      handle.current?.frame(plot, frontBearing(plot, site.frontages));
+      bearing.current = cameraBearing(plot, site.frontages, getBuildings().features);
+      handle.current?.frame(plot, bearing.current, {
+        sheet: SHEET[sheet],
+        heightM: result.maxHeightM,
+      });
     }
-  }, [plot, result, site]);
+  }, [plot, result, site, sheet]);
+  // A new sheet height changes the free map area, so frame the plot again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the sheet height triggers it
+  useEffect(() => {
+    if (plot && result && tilted.current)
+      handle.current?.frame(plot, bearing.current, {
+        sheet: SHEET[sheet],
+        heightM: result.maxHeightM,
+      });
+  }, [sheet]);
   useEffect(() => {
     handle.current?.setRing(site?.platform?.geometry ?? null);
   }, [site?.platform]);
@@ -225,6 +254,16 @@ export default function App() {
       <Panel
         result={result}
         busy={loading || computing}
+        status={
+          loading
+            ? 'Loading zone and road data…'
+            : computing
+              ? result
+                ? 'Updating designs…'
+                : 'Working out the rules…'
+              : null
+        }
+        onSheet={setSheet}
         error={error}
         onRetry={() => setAttempt((n) => n + 1)}
         site={{
@@ -263,6 +302,7 @@ export default function App() {
             onDate: setSunDate,
             lat,
             lng,
+            error: shadowError,
           },
         }}
         designs={{

@@ -41,4 +41,13 @@ describe('withoutOverlap', () => {
     const kept = withoutOverlap(data, plot, turf).features.map((f) => f.properties?.id);
     expect(kept).toEqual(['outside']);
   });
+
+  it('marks buildings within 70 m of the plot as near', () => {
+    const data: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [square(100.0007, 13.0, 'near'), square(100.002, 13.0, 'far')],
+    };
+    const out = withoutOverlap(data, plot, turf).features;
+    expect(out.map((f) => f.properties?.near)).toEqual([1, undefined]);
+  });
 });

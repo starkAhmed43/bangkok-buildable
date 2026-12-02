@@ -139,6 +139,23 @@ test('designs tab shows cards and a checklist', async ({ page }) => {
   await expect(cards.first()).toBeVisible();
 });
 
+test('shadows build the nearby buildings without an error', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./?test');
+  await mapReady(page);
+  const body = page.getByRole('tabpanel');
+  await body.getByRole('button', { name: SAMPLE_PLOTS[0].name }).click();
+  await expect(body.locator('.check').first()).toBeVisible({ timeout: 30000 });
+  await page.getByRole('tab', { name: 'Envelope' }).click();
+  await body.getByLabel('Show shadows').check();
+  await page.waitForFunction(() => ((globalThis as any).__contextMeshes ?? 0) > 0, null, {
+    timeout: 30000,
+  });
+  await expect(body.locator('.callout.warn')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 375, height: 667 } });
 
@@ -164,10 +181,19 @@ test.describe('phone', () => {
     const tabsBottom = (await page.locator('.tabs').boundingBox())!;
     const draw = (await page.getByRole('button', { name: 'Draw again' }).boundingBox())!;
     expect(draw.y).toBeGreaterThanOrEqual(tabsBottom.y + tabsBottom.height - 1);
+    await expect(page.locator('.status-chip')).toHaveCount(0, { timeout: 30000 });
+    // The handle works as a tap target of 44 px or more. It steps through three heights.
+    expect((await handle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await handle.click();
+    await expect(panel).toHaveAttribute('data-sheet', 'middle');
+    const middle = (await panel.boundingBox())!.y;
+    expect(middle).toBeLessThan(top);
+    await page.waitForTimeout(1500);
+    await shot(page, 'phone-middle');
     await handle.click();
     await expect(panel).toHaveAttribute('data-sheet', 'full');
-    expect((await panel.boundingBox())!.y).toBeLessThan(top);
-    await page.waitForTimeout(1500);
+    expect((await panel.boundingBox())!.y).toBeLessThan(middle);
+    await page.waitForTimeout(1000);
     await shot(page, 'phone');
   });
 });

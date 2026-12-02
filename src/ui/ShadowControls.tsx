@@ -30,6 +30,8 @@ export interface ShadowProps {
   /** Sun position point, the plot centre. */
   lat?: number;
   lng?: number;
+  /** The shadow buildings failed. The panel says so. */
+  error?: string;
 }
 
 export function ShadowControls({
@@ -39,6 +41,7 @@ export function ShadowControls({
   onDate,
   lat = BKK.lat,
   lng = BKK.lng,
+  error,
 }: ShadowProps) {
   const [playing, setPlaying] = useState(false);
   const latest = useRef({ date, onDate });
@@ -81,6 +84,7 @@ export function ShadowControls({
         <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} /> Show
         shadows
       </label>
+      {on && error && <p className="callout warn">{error}</p>}
       {on && (
         <>
           <label>

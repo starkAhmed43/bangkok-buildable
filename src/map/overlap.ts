@@ -21,7 +21,13 @@ const boxOf = (f: Feature): Box => {
 
 const boxes = new WeakMap<Feature, Box>();
 
-/** The buildings that do not touch the plot. Buildings under the plot would hide the design. */
+/** Buildings this close to the plot (metres) count as near and get `near: 1`. */
+export const NEAR_M = 70;
+
+/**
+ * The buildings that do not touch the plot. Buildings under the plot would hide the design.
+ * Buildings within NEAR_M of the plot are copied with `near: 1`, so the map can draw them see-through.
+ */
 export function withoutOverlap(
   data: FeatureCollection,
   plot: LngLat[],
@@ -29,13 +35,19 @@ export function withoutOverlap(
 ): FeatureCollection {
   const area = turf.polygon([[...plot, plot[0]]]);
   const [x0, y0, x1, y1] = turf.bbox(area);
-  return {
-    type: 'FeatureCollection',
-    features: data.features.filter((f) => {
-      const b = boxes.get(f) ?? boxOf(f);
-      boxes.set(f, b);
-      if (b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1) return true;
-      return !turf.booleanIntersects(area, f as Feature<Polygon>);
-    }),
-  };
+  const dy = NEAR_M / 110574;
+  const dx = NEAR_M / (111320 * Math.cos((y0 * Math.PI) / 180));
+  const features: Feature[] = [];
+  for (const f of data.features) {
+    const b = boxes.get(f) ?? boxOf(f);
+    boxes.set(f, b);
+    if (b[2] < x0 - dx || b[0] > x1 + dx || b[3] < y0 - dy || b[1] > y1 + dy) {
+      features.push(f);
+      continue;
+    }
+    const apart = b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1;
+    if (!apart && turf.booleanIntersects(area, f as Feature<Polygon>)) continue;
+    features.push({ ...f, properties: { ...f.properties, near: 1 } });
+  }
+  return { type: 'FeatureCollection', features };
 }
