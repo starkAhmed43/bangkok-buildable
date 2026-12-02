@@ -1,0 +1,60 @@
+{
+  "frontages": [
+    {
+      "edge": 0,
+      "widthM": 6,
+      "widthSrc": "class",
+      "name": null
+    }
+  ],
+  "exact": {
+    "envelopeMode": "low-rise",
+    "maxFloors": 7,
+    "envelopeFloors": 7,
+    "designs": [
+      {
+        "id": "row",
+        "kind": "row",
+        "floors": 3,
+        "pass": true
+      },
+      {
+        "id": "row-rear-yard",
+        "kind": "row-rear-yard",
+        "floors": 3,
+        "pass": true
+      }
+    ],
+    "checks": [
+      {
+        "id": "far",
+        "pass": true
+      },
+      {
+        "id": "osr",
+        "pass": true
+      },
+      {
+        "id": "open-plot",
+        "pass": true
+      },
+      {
+        "id": "open-largest-floor",
+        "pass": true
+      },
+      {
+        "id": "access",
+        "pass": false
+      }
+    ],
+    "bindingRuleId": "low-rise-limit",
+    "whatIfs": ["road"]
+  },
+  "approx": {
+    "railDistanceM": 252.3,
+    "maxHeightM": 21,
+    "envelopeAreasM2": [1048.8, 1048.8, 1048.8, 1048.8, 1048.8, 1048.8, 949.8],
+    "designGfaM2": [1871.6, 1871.6],
+    "designFar": [1.16, 1.16]
+  }
+}

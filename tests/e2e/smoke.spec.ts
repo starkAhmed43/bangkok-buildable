@@ -1,4 +1,23 @@
-import { expect, test } from '@playwright/test';
+import { gzipSync } from 'node:zlib';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+import { SAMPLE_PLOTS } from '../../src/data/samples';
+
+/** Save a screenshot when SHOT is set. SHOT=/x/a.png writes /x/a-<name>.png. */
+const shot = async (page: Page, name: string) => {
+  if (process.env.SHOT)
+    await page.screenshot({ path: process.env.SHOT.replace('.png', `-${name}.png`) });
+};
+
+const mapReady = (page: Page) => page.waitForFunction(() => '__setPlot' in globalThis);
+
+/** Serious and critical axe violations. The map is third-party code, so it is skipped. */
+const violations = async (page: Page) => {
+  const { violations } = await new AxeBuilder({ page }).exclude('.map').analyze();
+  return violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+};
 
 test('page loads with map and tabs', async ({ page }) => {
   const errors: string[] = [];
@@ -16,8 +35,62 @@ test('page loads with map and tabs', async ({ page }) => {
   for (const name of ['Site', 'Rules', 'Envelope', 'Designs']) {
     await expect(page.getByRole('tab', { name })).toBeVisible();
   }
+  await expect(page.getByRole('heading', { name: 'Bangkok Buildable' })).toBeVisible();
   await page.waitForTimeout(1500);
   expect(errors).toEqual([]);
+});
+
+test('start screen offers a draw button and the sample plots', async ({ page }) => {
+  await page.goto('./?test');
+  await mapReady(page);
+  const body = page.getByRole('tabpanel');
+  await expect(body.getByRole('button', { name: 'Draw plot' })).toBeVisible();
+  for (const s of SAMPLE_PLOTS)
+    await expect(body.getByRole('button', { name: s.name })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.waitForTimeout(1000);
+  await shot(page, 'start');
+});
+
+test('first load stays under 1.5 MB gzipped before the map shows', async ({ page }) => {
+  let bytes = 0;
+  let counting = true;
+  const pending: Promise<void>[] = [];
+  page.on('response', (res) => {
+    // Tiles and the style come from other hosts and do not count.
+    if (!counting || !res.url().startsWith('http://localhost:4173')) return;
+    pending.push(
+      res.body().then(
+        (b) => {
+          bytes += gzipSync(b).length;
+        },
+        () => undefined,
+      ),
+    );
+  });
+  await page.goto('./?test');
+  await mapReady(page);
+  counting = false;
+  await Promise.all(pending);
+  console.log(`first load: ${(bytes / 1024).toFixed(0)} kB gzipped`);
+  expect(bytes).toBeLessThan(1.5 * 1024 * 1024);
+});
+
+test('a sample plot button loads the plot and sets the building type', async ({ page }) => {
+  await page.goto('./?test');
+  await mapReady(page);
+  const body = page.getByRole('tabpanel');
+  const sample = SAMPLE_PLOTS[0];
+  await body.getByRole('button', { name: sample.name }).click();
+  await expect(body).toContainText('Zone', { timeout: 30000 });
+  await expect(body.getByLabel('Building type')).toHaveValue(sample.buildingType);
+  await expect(body.locator('.check').first()).toBeVisible({ timeout: 30000 });
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('tab', { name: 'Designs' }).click();
+  await expect(body.locator('.design-card').first()).toBeVisible({ timeout: 30000 });
+  expect(await violations(page)).toEqual([]);
+  await page.waitForTimeout(2500);
+  await shot(page, 'designs');
 });
 
 // Centre of a 40 m x 50 m plot inside a ย.10 area. The test hook exists only with ?test.
@@ -33,7 +106,7 @@ export const RING = [
 
 test('a plot shows zone, area and a FAR check', async ({ page }) => {
   await page.goto('./?test');
-  await page.waitForFunction(() => '__setPlot' in globalThis);
+  await mapReady(page);
   await page.evaluate((ring) => (globalThis as any).__setPlot(ring), RING);
   const body = page.getByRole('tabpanel');
   await expect(body).toContainText('Zone ย.10');
@@ -42,25 +115,53 @@ test('a plot shows zone, area and a FAR check', async ({ page }) => {
   await expect(body.locator('.frontage').first()).toBeVisible();
   await page.getByRole('tab', { name: 'Rules' }).click();
   await expect(body.locator('.rule', { hasText: 'Height' }).first()).toBeVisible();
+  await body
+    .getByRole('button', { name: /^About / })
+    .first()
+    .click();
+  await expect(page.locator('.tip')).toContainText(/[฀-๿]/);
+  await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Envelope' }).click();
   await expect(body.locator('.floors tbody tr').first()).toBeVisible();
-  await page.waitForTimeout(2000);
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });
 
 test('designs tab shows cards and a checklist', async ({ page }) => {
   await page.goto('./?test');
-  await page.waitForFunction(() => '__setPlot' in globalThis);
+  await mapReady(page);
   await page.evaluate((ring) => (globalThis as any).__setPlot(ring), RING);
   await page.getByRole('tab', { name: 'Designs' }).click();
   const body = page.getByRole('tabpanel');
   const cards = body.locator('.design-card');
   await expect(cards.nth(1)).toBeVisible({ timeout: 30000 });
-  await expect(body.locator('.design-checks .check .mark').first()).toHaveText(/Pass|Fail/);
+  await expect(body.locator('.checks .check .mark').first()).toHaveText(/Pass|Fail/);
   const apply = body.getByRole('button', { name: 'Apply' }).first();
   if (await apply.isVisible()) await apply.click();
   await expect(cards.first()).toBeVisible();
-  await page.waitForTimeout(2000);
-  if (process.env.SHOT)
-    await page.screenshot({ path: process.env.SHOT.replace('.png', '-designs.png') });
+});
+
+test.describe('phone', () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+
+  test('the sheet opens and leaves the map controls free', async ({ page }) => {
+    await page.goto('./?test');
+    await mapReady(page);
+    const panel = page.locator('.panel');
+    const handle = page.getByRole('button', { name: 'Show more panel' });
+    await expect(handle).toBeVisible();
+    for (const name of ['Site', 'Rules', 'Envelope', 'Designs']) {
+      await expect(page.getByRole('tab', { name })).toBeVisible();
+    }
+    const top = (await panel.boundingBox())!.y;
+    const controls = (await page.locator('.maplibregl-ctrl-top-left').boundingBox())!;
+    expect(controls.y + controls.height).toBeLessThan(top);
+    const attribution = await page.locator('.maplibregl-ctrl-bottom-right').boundingBox();
+    if (attribution) expect(attribution.y + attribution.height).toBeLessThanOrEqual(top + 1);
+    await page.getByRole('tabpanel').getByRole('button', { name: SAMPLE_PLOTS[0].name }).click();
+    await expect(page.getByRole('tabpanel')).toContainText('Zone', { timeout: 30000 });
+    await handle.click();
+    await expect(panel).toHaveAttribute('data-sheet', 'full');
+    expect((await panel.boundingBox())!.y).toBeLessThan(top);
+    await page.waitForTimeout(1500);
+    await shot(page, 'phone');
+  });
 });

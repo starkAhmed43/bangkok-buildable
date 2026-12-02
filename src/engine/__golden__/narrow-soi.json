@@ -1,0 +1,66 @@
+{
+  "frontages": [
+    {
+      "edge": 0,
+      "widthM": 6,
+      "widthSrc": "class",
+      "name": null
+    }
+  ],
+  "exact": {
+    "envelopeMode": "low-rise",
+    "maxFloors": 7,
+    "envelopeFloors": 7,
+    "designs": [
+      {
+        "id": "slab",
+        "kind": "slab",
+        "floors": 7,
+        "pass": true
+      },
+      {
+        "id": "podium-tower",
+        "kind": "podium-tower",
+        "floors": 7,
+        "pass": true
+      },
+      {
+        "id": "l-shape",
+        "kind": "l-shape",
+        "floors": 7,
+        "pass": true
+      }
+    ],
+    "checks": [
+      {
+        "id": "far",
+        "pass": true
+      },
+      {
+        "id": "osr",
+        "pass": true
+      },
+      {
+        "id": "open-plot",
+        "pass": true
+      },
+      {
+        "id": "open-largest-floor",
+        "pass": true
+      },
+      {
+        "id": "access",
+        "pass": false
+      }
+    ],
+    "bindingRuleId": "access",
+    "whatIfs": ["road"]
+  },
+  "approx": {
+    "railDistanceM": 716.6,
+    "maxHeightM": 21,
+    "envelopeAreasM2": [740.3, 740.3, 740.3, 740.3, 740.3, 740.3, 681.8],
+    "designGfaM2": [7344.1, 7344.1, 7220.4],
+    "designFar": [6.53, 6.53, 6.42]
+  }
+}

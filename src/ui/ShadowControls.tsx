@@ -76,8 +76,8 @@ export function ShadowControls({
   }, [playing, y, mo, day]);
 
   return (
-    <section className="shadow-controls">
-      <label>
+    <div className="shadow-controls">
+      <label className="toggle">
         <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} /> Show
         shadows
       </label>
@@ -134,6 +134,6 @@ export function ShadowControls({
           </p>
         </>
       )}
-    </section>
+    </div>
   );
 }

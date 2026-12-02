@@ -1,0 +1,79 @@
+{
+  "frontages": [
+    {
+      "edge": 0,
+      "widthM": 23.9,
+      "widthSrc": "lanes",
+      "name": "Sukhumvit Road"
+    },
+    {
+      "edge": 3,
+      "widthM": 6,
+      "widthSrc": "class",
+      "name": null
+    }
+  ],
+  "exact": {
+    "envelopeMode": "high-rise",
+    "maxFloors": 19,
+    "envelopeFloors": 19,
+    "designs": [
+      {
+        "id": "slab",
+        "kind": "slab",
+        "floors": 13,
+        "pass": true
+      },
+      {
+        "id": "podium-tower",
+        "kind": "podium-tower",
+        "floors": 19,
+        "pass": true
+      },
+      {
+        "id": "l-shape",
+        "kind": "l-shape",
+        "floors": 14,
+        "pass": true
+      }
+    ],
+    "checks": [
+      {
+        "id": "far",
+        "pass": true
+      },
+      {
+        "id": "osr",
+        "pass": true
+      },
+      {
+        "id": "open-plot",
+        "pass": true
+      },
+      {
+        "id": "open-largest-floor",
+        "pass": true
+      },
+      {
+        "id": "access",
+        "pass": true
+      },
+      {
+        "id": "use-condition",
+        "pass": true
+      }
+    ],
+    "bindingRuleId": "height-plane",
+    "whatIfs": ["bonus-rain-tank"]
+  },
+  "approx": {
+    "railDistanceM": 252.5,
+    "maxHeightM": 57.5,
+    "envelopeAreasM2": [
+      1314.5, 1314.5, 1314.5, 1314.5, 1314.5, 1314.5, 1314.5, 1296.3, 1186.7, 1077.2, 967.7, 858.2,
+      748.6, 639.1, 529.6, 420.2, 310.7, 201.2, 91.7
+    ],
+    "designGfaM2": [20408.9, 18391.1, 20408],
+    "designFar": [8, 7.21, 8]
+  }
+}

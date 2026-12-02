@@ -1,212 +1,135 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import type { Platform } from '../data/rail';
-import type { PlaneKind } from '../map/envelopeMesh';
-import type { BuildingType, EngineResult, LngLat, RoadFrontage, ZoneInfo } from '../types';
-import DesignsTab, { type DesignsProps } from './DesignsTab';
-import EnvelopeTab from './EnvelopeTab';
-import Frontages from './Frontages';
-import { num } from './format';
+import * as Tooltip from '@radix-ui/react-tooltip';
+import { Box, Building2, MapPin, Scale } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import type { EngineResult } from '../types';
+import type { DesignsProps } from './DesignsTab';
+import EnvelopeTab, { type EnvelopeProps } from './EnvelopeTab';
+import { ErrorBlock, Placeholder, Skeleton, Spinner } from './parts';
 import RulesTab from './RulesTab';
-import type { ShadowProps } from './ShadowControls';
+import SiteTab, { type SiteProps } from './SiteTab';
 
-const TYPES: [BuildingType, string][] = [
-  ['condo', 'Condominium / apartment'],
-  ['hotel', 'Hotel'],
-  ['office', 'Office'],
-  ['retail', 'Retail / commercial'],
-  ['mixed', 'Mixed use'],
-  ['detached', 'Detached house'],
-  ['townhouse', 'Townhouse'],
-  ['shophouse', 'Shophouse'],
-];
-
-const ZONE_NAMES: Record<string, string> = { 'ย.10': 'high-density residential' };
+const loadDesigns = () => import('./DesignsTab');
+const DesignsTab = lazy(loadDesigns);
 
 const TABS = [
-  { id: 'site', label: 'Site' },
-  { id: 'rules', label: 'Rules' },
-  { id: 'envelope', label: 'Envelope' },
-  { id: 'designs', label: 'Designs' },
+  { id: 'site', label: 'Site', Icon: MapPin },
+  { id: 'rules', label: 'Rules', Icon: Scale },
+  { id: 'envelope', label: 'Envelope', Icon: Box },
+  { id: 'designs', label: 'Designs', Icon: Building2 },
 ];
+const DRAG_PX = 24;
 
-interface Props {
-  plot: LngLat[] | null;
-  buildingType: BuildingType;
-  onBuildingType: (t: BuildingType) => void;
-  zone: ZoneInfo | null;
-  warning?: string;
-  frontages: RoadFrontage[];
-  onFrontages: (next: RoadFrontage[]) => void;
-  onHover: (edge: number | null) => void;
-  loading: boolean;
-  platform: Platform | null;
-  construction: boolean;
-  onConstruction: (on: boolean) => void;
-  kinds: ReadonlySet<PlaneKind>;
-  onKinds: (next: ReadonlySet<PlaneKind>) => void;
+export interface PanelProps {
+  site: SiteProps;
+  envelope: Omit<EnvelopeProps, 'result'>;
+  designs: Omit<DesignsProps, 'result'>;
   result: EngineResult | null;
+  /** The site data or the engine is still working. */
+  busy: boolean;
   error?: string;
-  onDraw: () => void;
-  onClear: () => void;
   onRetry: () => void;
-  designs: DesignsProps;
-  shadows: ShadowProps;
 }
 
-function Site({
-  plot,
-  buildingType,
-  onBuildingType,
-  zone,
-  warning,
-  frontages,
-  onFrontages,
-  onHover,
-  loading,
-  platform,
-  construction,
-  onConstruction,
-  result,
-  error,
-  onDraw,
-  onClear,
-  onRetry,
-}: Props) {
+function Sheet({ children }: { children: React.ReactNode }) {
+  const [full, setFull] = useState(false);
+  const start = useRef<number | null>(null);
   return (
-    <>
-      <label className="field">
-        Building type
-        <select
-          value={buildingType}
-          onChange={(e) => onBuildingType(e.target.value as BuildingType)}
-        >
-          {TYPES.map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="actions">
-        <button onClick={onDraw}>{plot ? 'Draw again' : 'Draw plot'}</button>
-        {plot && <button onClick={onClear}>Clear</button>}
-      </div>
-      {!plot && (
-        <p>Click Draw plot. Click each corner on the map. Click the last corner again to finish.</p>
-      )}
-      {plot && !zone && !error && (
-        <p>{loading ? 'Loading zone and road data…' : 'This plot is outside the zoning map.'}</p>
-      )}
-      {error && (
-        <p className="error">
-          {error} <button onClick={onRetry}>Try again</button>
-        </p>
-      )}
-      {warning && <p className="warn">{warning}</p>}
-      {zone && (
-        <p className="zone">
-          Zone {zone.zone}
-          {ZONE_NAMES[zone.zone] && `, ${ZONE_NAMES[zone.zone]}`}
-        </p>
-      )}
-      {plot && zone && (
-        <>
-          <Frontages
-            edgeCount={plot.length}
-            frontages={frontages}
-            onChange={onFrontages}
-            onHover={onHover}
-          />
-          {platform && (
-            <p>
-              Nearest open rail platform: {platform.name ?? 'unnamed'}, {num(platform.distanceM)} m
-              from the plot. The red ring is 500 m wide from the platform.
-            </p>
-          )}
-        </>
-      )}
-      <label className="toggle">
-        <input
-          type="checkbox"
-          checked={construction}
-          onChange={(e) => onConstruction(e.target.checked)}
-        />
-        Show rail lines under construction
-      </label>
-      {zone && result && (
-        <>
-          <dl className="facts">
-            <dt>Plot area</dt>
-            <dd>
-              {num(result.plotAreaM2)} m² ({result.plotRai.rai}-{result.plotRai.ngan}-
-              {num(result.plotRai.wah, 1)} rai-ngan-wah)
-            </dd>
-            <dt>FAR limit</dt>
-            <dd>{zone.far}</dd>
-            <dt>Max floor area</dt>
-            <dd>{num(result.maxFloorAreaM2)} m²</dd>
-            <dt>Min open space</dt>
-            <dd>{num(result.minOpenSpaceM2)} m²</dd>
-            <dt>FAR block</dt>
-            <dd>
-              {result.maxFloors} floors, {num(result.maxHeightM, 1)} m high
-            </dd>
-          </dl>
-          <h3>Checks</h3>
-          <ul className="checks">
-            {result.checks.map((c) => (
-              <li key={c.id} className="check" data-pass={c.pass}>
-                <span className="mark">{c.pass ? 'Pass' : 'Fail'}</span>
-                <span className="label">{c.label}</span>
-                <span className="value">
-                  {num(c.value, 2)} / {num(c.limit, 2)} {c.unit}
-                </span>
-                <span className="clause">{c.clause}</span>
-                {c.note && <span className="note">{c.note}</span>}
-              </li>
-            ))}
-          </ul>
-          {result.notes.map((n, i) => (
-            <p key={i} className="note">
-              {n}
-            </p>
-          ))}
-        </>
-      )}
-    </>
+    <aside className="panel" data-sheet={full ? 'full' : 'peek'}>
+      <button
+        type="button"
+        className="sheet-handle"
+        aria-label={full ? 'Show more map' : 'Show more panel'}
+        aria-expanded={full}
+        onPointerDown={(e) => {
+          start.current = e.clientY;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerUp={(e) => {
+          if (start.current === null) return;
+          const dy = e.clientY - start.current;
+          start.current = null;
+          setFull(Math.abs(dy) < DRAG_PX ? (f) => !f : dy < 0);
+        }}
+        onClick={(e) => e.detail === 0 && setFull((f) => !f)}
+      >
+        <span aria-hidden />
+      </button>
+      {children}
+    </aside>
   );
 }
 
-export default function Panel(props: Props) {
+export default function Panel({
+  site,
+  envelope,
+  designs,
+  result,
+  busy,
+  error,
+  onRetry,
+}: PanelProps) {
+  const waiting = busy && !result;
+  const updating = busy && result !== null;
+  const { plot } = site;
+  const noResult = (text: string) => (
+    <Placeholder
+      waiting={waiting}
+      text={plot ? 'No result for this plot. See the Site tab.' : text}
+    />
+  );
+  // Fetch the Designs code once a result exists, so the tab opens without a wait.
+  useEffect(() => {
+    if (result) loadDesigns();
+  }, [result]);
   return (
-    <aside className="panel">
-      <Tabs.Root defaultValue="site" className="tabs-root">
-        <Tabs.List className="tabs">
-          {TABS.map((t) => (
-            <Tabs.Trigger key={t.id} value={t.id} className="tab">
-              {t.label}
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
-        <Tabs.Content value="site" className="tab-body">
-          <Site {...props} />
-        </Tabs.Content>
-        <Tabs.Content value="rules" className="tab-body">
-          <RulesTab result={props.result} />
-        </Tabs.Content>
-        <Tabs.Content value="envelope" className="tab-body">
-          <EnvelopeTab
-            result={props.result}
-            zone={props.zone}
-            kinds={props.kinds}
-            onKinds={props.onKinds}
-            shadows={props.shadows}
-          />
-        </Tabs.Content>
-        <Tabs.Content value="designs" className="tab-body">
-          <DesignsTab {...props.designs} />
-        </Tabs.Content>
-      </Tabs.Root>
-    </aside>
+    <Tooltip.Provider delayDuration={150}>
+      <Sheet>
+        <header className="panel-head">
+          <div>
+            <h1>Bangkok Buildable</h1>
+            <p>What you may build on a plot in Bangkok zone ย.10.</p>
+          </div>
+          {updating && <Spinner label="Updating…" />}
+        </header>
+        {error && <ErrorBlock message={error} onRetry={onRetry} />}
+        <Tabs.Root defaultValue="site" className="tabs-root">
+          <Tabs.List className="tabs" aria-label="Panel sections">
+            {TABS.map(({ id, label, Icon }) => (
+              <Tabs.Trigger key={id} value={id} className="tab">
+                <Icon size={16} aria-hidden />
+                <span>{label}</span>
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+          <Tabs.Content value="site" className="tab-body" data-updating={updating}>
+            <SiteTab {...site} />
+          </Tabs.Content>
+          <Tabs.Content value="rules" className="tab-body" data-updating={updating}>
+            {result ? (
+              <RulesTab result={result} />
+            ) : (
+              noResult('Draw a plot to see the rules that apply to it.')
+            )}
+          </Tabs.Content>
+          <Tabs.Content value="envelope" className="tab-body" data-updating={updating}>
+            {result ? (
+              <EnvelopeTab result={result} {...envelope} />
+            ) : (
+              noResult('Draw a plot to see the space the building may fill.')
+            )}
+          </Tabs.Content>
+          <Tabs.Content value="designs" className="tab-body" data-updating={updating}>
+            {result ? (
+              <Suspense fallback={<Skeleton label="Loading designs…" />}>
+                <DesignsTab result={result} {...designs} />
+              </Suspense>
+            ) : (
+              noResult('Draw a plot to see concept designs and their checks.')
+            )}
+          </Tabs.Content>
+        </Tabs.Root>
+      </Sheet>
+    </Tooltip.Provider>
   );
 }

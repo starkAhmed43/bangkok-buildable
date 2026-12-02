@@ -1,18 +1,20 @@
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as Slider from '@radix-ui/react-slider';
-import { ChevronDown, Target } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { hex, USE_KINDS, USE_STYLE } from '../map/designMesh';
 import type { Design, DesignParam, EngineResult, WhatIf } from '../types';
 import BindingCard from './BindingCard';
 import BonusPanel from './BonusPanel';
+import CheckList from './CheckList';
 import { num } from './format';
+import { Badge, Qty, Section } from './parts';
+import { BRAND, USE_KINDS, USE_STYLE } from './tokens';
 import { useDebounced } from './useDebounced';
 
 const DEBOUNCE_MS = 150;
 
 export interface DesignsProps {
-  result: EngineResult | null;
+  result: EngineResult;
   farLimit: number;
   selected: string | null;
   onSelect: (id: string) => void;
@@ -29,13 +31,12 @@ function SliderRow({ p, onChange }: { p: DesignParam; onChange: (v: number) => v
   const [value, setValue] = useDebounced(p.value, DEBOUNCE_MS, onChange);
   return (
     <div className="slider-row">
-      <span id={`slider-${p.id}`}>{p.label}</span>
+      <span>{p.label}</span>
       <output>
-        {num(value, 2)} {p.unit}
+        <Qty value={value} unit={p.unit} digits={2} />
       </output>
       <Slider.Root
         className="slider"
-        aria-labelledby={`slider-${p.id}`}
         min={p.min}
         max={p.max}
         step={p.step}
@@ -45,7 +46,7 @@ function SliderRow({ p, onChange }: { p: DesignParam; onChange: (v: number) => v
         <Slider.Track className="slider-track">
           <Slider.Range className="slider-range" />
         </Slider.Track>
-        <Slider.Thumb className="slider-thumb" />
+        <Slider.Thumb className="slider-thumb" aria-label={p.label} />
       </Slider.Root>
     </div>
   );
@@ -66,30 +67,30 @@ function Floors({
   picked: number | null;
   onPick: (floor: number | null) => void;
 }) {
-  const f = picked === null ? null : design.floors[picked];
   return (
-    <Collapsible.Root className="floor-list">
-      <Collapsible.Trigger className="floor-trigger">
+    <Collapsible.Root className="collapse">
+      <Collapsible.Trigger className="collapse-trigger">
         <ChevronDown size={14} aria-hidden /> Floors ({design.floors.length})
       </Collapsible.Trigger>
       <Collapsible.Content>
-        <ul onMouseLeave={() => onPick(null)}>
+        <ul className="floor-list" onMouseLeave={() => onPick(null)}>
           {design.floors.map((fl, i) => (
-            <li key={i} data-picked={picked === i} onMouseEnter={() => onPick(i)}>
-              <span className="swatch" style={{ background: hex(USE_STYLE[fl.use].color) }} />
-              <span>Floor {floorName(design, i)}</span>
-              <span>{USE_STYLE[fl.use].label}</span>
-              <span>{num(fl.areaM2)} m²</span>
+            <li key={i} data-picked={picked === i}>
+              <button
+                type="button"
+                onMouseEnter={() => onPick(i)}
+                onFocus={() => onPick(i)}
+                onBlur={() => onPick(null)}
+              >
+                <span className="swatch" style={{ background: USE_STYLE[fl.use].color }} />
+                <span>Floor {floorName(design, i)}</span>
+                <span className="unit">{USE_STYLE[fl.use].label}</span>
+                <Qty value={fl.areaM2} unit="m²" />
+              </button>
             </li>
           ))}
         </ul>
       </Collapsible.Content>
-      {f && picked !== null && (
-        <p className="note">
-          Floor {floorName(design, picked)}: {USE_STYLE[f.use].label.toLowerCase()}, {num(f.areaM2)}{' '}
-          m²
-        </p>
-      )}
     </Collapsible.Root>
   );
 }
@@ -109,16 +110,28 @@ function Card({
   return (
     <button type="button" className="design-head" aria-pressed={active} onClick={onSelect}>
       <span className="design-name">{d.name}</span>
-      <span className="design-mark" data-pass={d.pass}>
-        {d.pass ? 'Pass' : 'Fail'}
-      </span>
+      <Badge pass={d.pass} />
       <span className="design-summary">{d.summary}</span>
       <span className="design-stats">
-        GFA {num(m.gfaM2)} m², {m.floors} floors, {num(m.heightM, 1)} m
-        {m.units !== null && `, ${m.units} units`}
-        <br />
-        FAR {num(m.far, 2)} of {num(farLimit, 2)}, parking {m.parkingProvided} of{' '}
-        {m.parkingRequired}
+        <span>
+          GFA <Qty value={m.gfaM2} unit="m²" />
+        </span>
+        <span>
+          <Qty value={m.floors} unit="floors" />, <Qty value={m.heightM} unit="m" digits={1} />
+        </span>
+        {m.units !== null && (
+          <span>
+            <Qty value={m.units} unit="units" />
+          </span>
+        )}
+        <span>
+          FAR <Qty value={m.far} digits={2} />
+          <span className="unit"> of {num(farLimit, 2)}</span>
+        </span>
+        <span>
+          Parking {m.parkingProvided}
+          <span className="unit"> of {m.parkingRequired}</span>
+        </span>
       </span>
     </button>
   );
@@ -134,48 +147,22 @@ function Checklist({
   const [hover, setHover] = useState<string | null>(null);
   const [pin, setPin] = useState<string | null>(null);
   const id = hover ?? pin;
-  const floors = design.checks.find((c) => c.id === id)?.failFloors ?? [];
+  // With no row chosen, every failing floor shows. A chosen row shows only its own floors.
+  const floors = id
+    ? (design.checks.find((c) => c.id === id)?.failFloors ?? [])
+    : [...new Set(design.checks.filter((c) => !c.pass).flatMap((c) => c.failFloors))];
   const key = floors.join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: key stands for floors
   useEffect(() => onFailing(floors), [key, onFailing]);
   useEffect(() => () => onFailing([]), [onFailing]);
   return (
-    <ul className="checks design-checks">
-      {design.checks.map((c) => {
-        const failing = !c.pass && c.failFloors.length > 0;
-        return (
-          // biome-ignore lint/a11y/useKeyWithClickEvents: hover and click only add a 3D highlight
-          <li
-            key={c.id}
-            className="check"
-            data-pass={c.pass}
-            data-binding={c.id === design.bindingCheckId}
-            data-active={c.id === id}
-            onMouseEnter={() => failing && setHover(c.id)}
-            onMouseLeave={() => setHover(null)}
-            onClick={() => failing && setPin((p) => (p === c.id ? null : c.id))}
-          >
-            <span className="mark">{c.pass ? 'Pass' : 'Fail'}</span>
-            <span className="label">
-              {c.label}
-              {c.id === design.bindingCheckId && (
-                <span className="badge">
-                  <Target size={11} aria-hidden /> Binding
-                </span>
-              )}
-            </span>
-            <span className="value">
-              {num(c.value, 2)} / {num(c.limit, 2)} {c.unit}
-            </span>
-            <span className="clause">
-              {c.clause}. Margin {c.margin >= 0 ? '+' : ''}
-              {num(c.margin, 2)} {c.unit}
-            </span>
-            {c.note && <span className="note">{c.note}</span>}
-          </li>
-        );
-      })}
-    </ul>
+    <CheckList
+      checks={design.checks}
+      bindingId={design.bindingCheckId}
+      activeId={id}
+      onHover={setHover}
+      onToggle={(c) => setPin((p) => (p === c ? null : c))}
+    />
   );
 }
 
@@ -192,8 +179,8 @@ export default function DesignsTab({
   picked,
   onPick,
 }: DesignsProps) {
-  if (!result) return <p>Draw a plot to see concept designs and their checks.</p>;
-  if (result.designs.length === 0) return <p>No concept design fits this plot.</p>;
+  if (result.designs.length === 0)
+    return <p className="empty-note">No concept design fits this plot.</p>;
   const design = result.designs.find((d) => d.id === selected) ?? result.designs[0];
   return (
     <>
@@ -218,24 +205,29 @@ export default function DesignsTab({
           </li>
         ))}
       </ul>
-      <ul className="legend use-legend">
+      <ul className="use-legend" aria-label="Colour legend">
         {USE_KINDS.map((k) => (
           <li key={k}>
-            <span className="swatch" style={{ background: hex(USE_STYLE[k].color) }} />
+            <span className="swatch" style={{ background: USE_STYLE[k].color }} />
             {USE_STYLE[k].label}
           </li>
         ))}
         <li>
-          <span className="swatch" style={{ background: '#555a60' }} />
+          <span className="swatch" style={{ background: BRAND.core }} />
           Core
         </li>
+        <li>
+          <span className="swatch" style={{ background: BRAND.fail }} />
+          Failing floor
+        </li>
       </ul>
-      <h3>Checklist</h3>
-      <Checklist
-        key={`${design.id}:${design.floors.length}`}
-        design={design}
-        onFailing={onFailing}
-      />
+      <Section title="Checklist">
+        <Checklist
+          key={`${design.id}:${design.floors.length}`}
+          design={design}
+          onFailing={onFailing}
+        />
+      </Section>
       <BonusPanel result={result} bonuses={bonuses} onBonus={onBonus} />
     </>
   );

@@ -1,5 +1,6 @@
 import type { EngineResult } from '../types';
 import { num } from './format';
+import { Section } from './parts';
 import { useDebounced } from './useDebounced';
 
 const DEBOUNCE_MS = 300;
@@ -7,10 +8,12 @@ const DEBOUNCE_MS = 300;
 function AmountInput({
   value,
   disabled,
+  label,
   onChange,
 }: {
   value: number | undefined;
   disabled: boolean;
+  label: string;
   onChange: (amount: number) => void;
 }) {
   const [text, setText] = useDebounced(value === undefined ? '' : String(value), DEBOUNCE_MS, (t) =>
@@ -21,6 +24,7 @@ function AmountInput({
       type="number"
       min={0}
       disabled={disabled}
+      aria-label={label}
       value={text}
       onChange={(e) => setText(e.target.value)}
     />
@@ -36,21 +40,23 @@ interface Props {
 export default function BonusPanel({ result, bonuses, onBonus }: Props) {
   if (result.bonusOptions.length === 0) return null;
   return (
-    <section className="bonus-panel">
-      <h3>FAR bonus</h3>
+    <Section title="FAR bonus">
       <ul className="bonus-list">
         {result.bonusOptions.map((o) => (
           <li key={o.id} data-available={o.available}>
             {/* biome-ignore lint/a11y/noLabelWithoutControl: the input is inside AmountInput */}
             <label>
               <span className="title">{o.title}</span>
-              <span className="th">{o.titleTh}</span>
+              <span className="th" lang="th">
+                {o.titleTh}
+              </span>
               <span className="clause">{o.clause}</span>
               <span className="amount">
                 {o.inputLabel}
                 <AmountInput
                   value={bonuses[o.id]}
                   disabled={!o.available}
+                  label={o.inputLabel}
                   onChange={(amount) => onBonus(o.id, amount)}
                 />
                 {o.unit}
@@ -61,7 +67,9 @@ export default function BonusPanel({ result, bonuses, onBonus }: Props) {
           </li>
         ))}
       </ul>
-      <p className="bonus-total">Bonus FAR +{num(result.bonusFar, 2)} (cap 20% of base)</p>
-    </section>
+      <p className="bonus-total">
+        Bonus FAR +{num(result.bonusFar, 2)} <span className="unit">(cap 20% of base)</span>
+      </p>
+    </Section>
   );
 }

@@ -1,7 +1,9 @@
-import { PLANE_KINDS, PLANE_STYLE, type PlaneKind } from '../map/envelopeMesh';
-import type { EngineResult, XY, ZoneInfo } from '../types';
-import { num } from './format';
+import type { EngineResult, RulePlane, XY, ZoneInfo } from '../types';
+import { Qty, Section } from './parts';
 import { ShadowControls, type ShadowProps } from './ShadowControls';
+import { PLANE_KINDS, PLANE_STYLE } from './tokens';
+
+type PlaneKind = RulePlane['kind'];
 
 const MODE_TEXT = {
   'high-rise':
@@ -18,15 +20,15 @@ const ringArea = (ring: XY[]) =>
     return s + (x * y2 - x2 * y) / 2;
   }, 0);
 
-interface Props {
-  result: EngineResult | null;
+export interface EnvelopeProps {
+  result: EngineResult;
   zone: ZoneInfo | null;
   kinds: ReadonlySet<PlaneKind>;
   onKinds: (next: ReadonlySet<PlaneKind>) => void;
   shadows: ShadowProps;
 }
 
-export default function EnvelopeTab({ result, zone, kinds, onKinds, shadows }: Props) {
+export default function EnvelopeTab({ result, zone, kinds, onKinds, shadows }: EnvelopeProps) {
   if (!result) return <p>Draw a plot to see the space the building may fill.</p>;
   const toggle = (k: PlaneKind) => {
     const next = new Set(kinds);
@@ -35,33 +37,35 @@ export default function EnvelopeTab({ result, zone, kinds, onKinds, shadows }: P
   };
   return (
     <>
-      <p>{zone && zone.far <= 0 ? NO_RIGHTS_TEXT : MODE_TEXT[result.envelopeMode]}</p>
-      <h3>Rule surfaces</h3>
-      <ul className="legend">
-        {PLANE_KINDS.map((k) => (
-          <li key={k}>
-            <label>
-              <input type="checkbox" checked={kinds.has(k)} onChange={() => toggle(k)} />
-              <span
-                className="swatch"
-                style={{ background: `#${PLANE_STYLE[k].color.toString(16).padStart(6, '0')}` }}
-              />
-              {PLANE_STYLE[k].label}
-            </label>
-          </li>
-        ))}
-      </ul>
-      <h3>Sun and shadows</h3>
-      <ShadowControls {...shadows} />
+      <p className="lead">
+        {zone && zone.far <= 0 ? NO_RIGHTS_TEXT : MODE_TEXT[result.envelopeMode]}
+      </p>
+      <Section title="Rule surfaces">
+        <ul className="legend">
+          {PLANE_KINDS.map((k) => (
+            <li key={k}>
+              <label>
+                <input type="checkbox" checked={kinds.has(k)} onChange={() => toggle(k)} />
+                <span className="swatch" style={{ background: PLANE_STYLE[k].color }} />
+                {PLANE_STYLE[k].label}
+              </label>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section title="Sun and shadows">
+        <ShadowControls {...shadows} />
+      </Section>
       {result.envelope.length > 0 && (
-        <>
-          <h3>Floors</h3>
+        <Section title="Floors">
           <table className="floors">
             <thead>
               <tr>
-                <th>Floor</th>
-                <th>Height</th>
-                <th>Area</th>
+                <th scope="col">Floor</th>
+                <th scope="col">Height</th>
+                <th scope="col" className="r">
+                  Area
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -69,14 +73,16 @@ export default function EnvelopeTab({ result, zone, kinds, onKinds, shadows }: P
                 <tr key={s.z0}>
                   <td>{i + 1}</td>
                   <td>
-                    {num(s.z0, 1)} to {num(s.z1, 1)} m
+                    <Qty value={s.z0} digits={1} /> to <Qty value={s.z1} unit="m" digits={1} />
                   </td>
-                  <td>{num(Math.abs(s.rings.reduce((a, r) => a + ringArea(r), 0)))} m²</td>
+                  <td className="r">
+                    <Qty value={Math.abs(s.rings.reduce((a, r) => a + ringArea(r), 0))} unit="m²" />
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </>
+        </Section>
       )}
     </>
   );

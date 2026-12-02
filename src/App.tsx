@@ -1,21 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getBuildings, loadAround, loadRoads, onBuildings } from './data/cells';
-import { nearestPlatform, type Platform } from './data/rail';
-import { lookupZone } from './data/zones';
+import { getBuildings, loadAround, onBuildings } from './data/cells';
+import type { Platform } from './data/rail';
+import type { SamplePlot } from './data/samples';
 import { runEngine } from './engine/client';
-import { applyEdits, deriveEdits, type Edits } from './engine/edits';
-import { detectFrontages } from './engine/frontage';
-import { buildContextMeshes } from './map/context3d';
-import { showDesign } from './map/designMesh';
-import { PLANE_KINDS, type PlaneKind, showEnvelope } from './map/envelopeMesh';
+import { deriveEdits, type Edits } from './engine/edits';
+import { frontBearing } from './map/frame';
 import { bangkokAt, sunPosition } from './map/sun';
-import { threeLayer } from './map/threeLayer';
 import { FAR_CAP } from './rules/y10';
 import type { BuildingType, EngineResult, LngLat, RoadFrontage, WhatIf, ZoneInfo } from './types';
 import MapView, { type MapHandle } from './ui/MapView';
 import Panel from './ui/Panel';
+import { PLANE_KINDS } from './ui/tokens';
+
+type Scene = typeof import('./map/scene3d');
+type PlaneKind = (typeof PLANE_KINDS)[number];
 
 interface Site {
+  plot: LngLat[];
   zone: ZoneInfo | null;
   warning?: string;
   detected: RoadFrontage[];
@@ -25,7 +26,6 @@ interface Site {
 }
 
 const SHADOW_RADIUS_M = 400;
-const RAIL_FAILED = 'The rail data did not load, so the rail distance is unknown.';
 
 export default function App() {
   const handle = useRef<MapHandle | null>(null);
@@ -36,6 +36,8 @@ export default function App() {
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [computing, setComputing] = useState(false);
+  const [scene, setScene] = useState<Scene | null>(null);
   const edits = useRef<Edits | null>(null);
   const tilted = useRef(false);
   const [kinds, setKinds] = useState<ReadonlySet<PlaneKind>>(new Set(PLANE_KINDS));
@@ -60,6 +62,7 @@ export default function App() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt reruns the lookup after an error
   useEffect(() => {
     let current = true;
+    setComputing(false);
     setError(undefined);
     setResult(null);
     setSite(null);
@@ -69,34 +72,29 @@ export default function App() {
       tilted.current = false;
       return;
     }
-    (async () => {
-      const [found, roads, rail] = await Promise.all([
-        lookupZone(plot),
-        loadRoads(plot),
-        nearestPlatform(plot).then(
-          (platform) => ({ platform, railNote: undefined }),
-          () => ({ platform: null, railNote: RAIL_FAILED }),
-        ),
-      ]);
-      if (!current) return;
-      const detected = detectFrontages(plot, roads);
-      const frontages = edits.current ? applyEdits(edits.current, detected, plot) : detected;
-      edits.current = deriveEdits(plot, detected, frontages);
-      setSite({ zone: found.zone, warning: found.warning, detected, frontages, ...rail });
-      setLoading(false);
-    })().catch((e) => {
-      if (!current) return;
-      setError(String(e?.message ?? e));
-      setLoading(false);
-    });
+    import('./ui/siteData')
+      .then(({ loadSite }) => loadSite(plot, edits.current))
+      .then(({ edits: next, ...data }) => {
+        if (!current) return;
+        edits.current = next;
+        setSite({ plot, ...data });
+        setLoading(false);
+      })
+      .catch((e) => {
+        if (!current) return;
+        setError(String(e?.message ?? e));
+        setLoading(false);
+      });
     return () => {
       current = false;
     };
   }, [plot, attempt]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt reruns the engine after an error
   useEffect(() => {
     if (!plot || !site?.zone) return;
     let current = true;
+    setComputing(true);
     runEngine({
       plot,
       zone: site.zone,
@@ -115,26 +113,41 @@ export default function App() {
           notes: site.railNote ? [...next.notes, site.railNote] : next.notes,
         });
         setError(undefined);
+        setComputing(false);
       })
-      .catch((e) => current && setError(String(e?.message ?? e)));
+      .catch((e) => {
+        if (!current) return;
+        setError(String(e?.message ?? e));
+        setComputing(false);
+      });
     return () => {
       current = false;
     };
-  }, [plot, site, buildingType, bonuses, designParams]);
+  }, [plot, site, buildingType, bonuses, designParams, attempt]);
 
   const design = result?.designs.find((d) => d.id === selected) ?? result?.designs[0] ?? null;
+  // Load three.js once the first plot exists. The map and panel show without it.
   useEffect(() => {
-    showEnvelope(result, kinds, design !== null);
-  }, [result, kinds, design]);
+    if (!plot || scene) return;
+    import('./map/scene3d').then((s) => {
+      handle.current?.add3d(s.threeLayer);
+      setScene(s);
+    });
+  }, [plot, scene]);
   useEffect(() => {
-    showDesign(design, failing, picked);
-  }, [design, failing, picked]);
+    scene?.showEnvelope(result, kinds, design !== null);
+  }, [scene, result, kinds, design]);
+  useEffect(() => {
+    scene?.showDesign(design, failing, picked);
+  }, [scene, design, failing, picked]);
   const floorsKey = design ? `${design.id}:${design.floors.length}` : '';
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new floor list makes the old pick meaningless
   useEffect(() => setPicked(null), [floorsKey]);
   const origin = result?.origin;
   useEffect(() => {
     handle.current?.showContext(!shadowsOn);
+    if (!scene) return;
+    const { threeLayer, buildContextMeshes } = scene;
     threeLayer.setShadows(shadowsOn);
     if (!shadowsOn || !plot || !origin) {
       threeLayer.setGroup('context', []);
@@ -155,20 +168,28 @@ export default function App() {
       current = false;
       unsubscribe();
     };
-  }, [shadowsOn, plot, origin]);
+  }, [scene, shadowsOn, plot, origin]);
   const lng = plot ? plot.reduce((s, p) => s + p[0], 0) / plot.length : undefined;
   const lat = plot ? plot.reduce((s, p) => s + p[1], 0) / plot.length : undefined;
   useEffect(() => {
-    if (!shadowsOn || lat === undefined || lng === undefined) return;
+    if (!scene || !shadowsOn || lat === undefined || lng === undefined) return;
     const { azimuthRad, altitudeRad } = sunPosition(sunDate, lat, lng);
-    threeLayer.setSun(azimuthRad, altitudeRad);
-  }, [shadowsOn, sunDate, lat, lng]);
+    scene.threeLayer.setSun(azimuthRad, altitudeRad);
+  }, [scene, shadowsOn, sunDate, lat, lng]);
   useEffect(() => {
     if (!plot) {
       setBonuses({});
       setSelected(null);
     }
   }, [plot]);
+
+  const loadSample = (sample: SamplePlot) => {
+    changeType(sample.buildingType);
+    edits.current = null;
+    tilted.current = false;
+    handle.current?.frame(sample.plot, null);
+    handle.current?.setPlot(sample.plot);
+  };
 
   const applyWhatIf = ({ apply }: WhatIf) => {
     if (apply.frontages && plot && site) {
@@ -181,12 +202,13 @@ export default function App() {
         ...Object.fromEntries(apply.bonuses!.map((x) => [x.id, x.amount])),
       }));
   };
+  // Frame each new plot once, from its main road, when the road data is in.
   useEffect(() => {
-    if (result && !tilted.current) {
+    if (plot && result && site?.plot === plot && !tilted.current) {
       tilted.current = true;
-      handle.current?.tilt(result.origin);
+      handle.current?.frame(plot, frontBearing(plot, site.frontages));
     }
-  }, [result]);
+  }, [plot, result, site]);
   useEffect(() => {
     handle.current?.setRing(site?.platform?.geometry ?? null);
   }, [site?.platform]);
@@ -198,39 +220,49 @@ export default function App() {
     <div className="app">
       <MapView onPlot={changePlot} handle={handle} />
       <Panel
-        plot={plot}
-        buildingType={buildingType}
-        onBuildingType={changeType}
-        zone={site?.zone ?? null}
-        warning={site?.warning}
-        frontages={site?.frontages ?? []}
-        onFrontages={(frontages) => {
-          if (plot && site) edits.current = deriveEdits(plot, site.detected, frontages);
-          setSite((s) => s && { ...s, frontages });
-        }}
-        onHover={(edge) =>
-          handle.current?.highlight(
-            plot && edge !== null ? [plot[edge], plot[(edge + 1) % plot.length]] : null,
-          )
-        }
-        loading={loading}
-        platform={site?.platform ?? null}
-        construction={construction}
-        onConstruction={setConstruction}
-        kinds={kinds}
-        onKinds={setKinds}
         result={result}
+        busy={loading || computing}
         error={error}
-        shadows={{
-          on: shadowsOn,
-          onChange: setShadowsOn,
-          date: sunDate,
-          onDate: setSunDate,
-          lat,
-          lng,
+        onRetry={() => setAttempt((n) => n + 1)}
+        site={{
+          plot,
+          buildingType,
+          onBuildingType: changeType,
+          zone: site?.zone ?? null,
+          warning: site?.warning,
+          frontages: site?.frontages ?? [],
+          onFrontages: (frontages) => {
+            if (plot && site) edits.current = deriveEdits(plot, site.detected, frontages);
+            setSite((s) => s && { ...s, frontages });
+          },
+          onHover: (edge) =>
+            handle.current?.highlight(
+              plot && edge !== null ? [plot[edge], plot[(edge + 1) % plot.length]] : null,
+            ),
+          loading,
+          error,
+          platform: site?.platform ?? null,
+          construction,
+          onConstruction: setConstruction,
+          result,
+          onDraw: () => handle.current?.start(),
+          onClear: () => handle.current?.clear(),
+          onSample: loadSample,
+        }}
+        envelope={{
+          zone: site?.zone ?? null,
+          kinds,
+          onKinds: setKinds,
+          shadows: {
+            on: shadowsOn,
+            onChange: setShadowsOn,
+            date: sunDate,
+            onDate: setSunDate,
+            lat,
+            lng,
+          },
         }}
         designs={{
-          result,
           farLimit: Math.min((site?.zone?.far ?? 0) + (result?.bonusFar ?? 0), FAR_CAP.value),
           selected: design?.id ?? null,
           onSelect: (id) => {
@@ -246,9 +278,6 @@ export default function App() {
           picked,
           onPick: setPicked,
         }}
-        onDraw={() => handle.current?.start()}
-        onClear={() => handle.current?.clear()}
-        onRetry={() => setAttempt((n) => n + 1)}
       />
     </div>
   );

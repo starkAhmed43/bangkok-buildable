@@ -1,12 +1,11 @@
-import * as turf from '@turf/turf';
 import type { LineString, Point, Polygon } from 'geojson';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { type MutableRefObject, useEffect, useRef } from 'react';
 import { getBuildings, loadView, onBuildings } from '../data/cells';
-import { createDraw, type PlotDraw } from '../map/draw';
-import { threeLayer } from '../map/threeLayer';
+import type { PlotDraw } from '../map/draw';
 import type { LngLat } from '../types';
+import { PANEL_W, PHONE_MAX_W, SHEET_PEEK } from './tokens';
 
 // Vite must bundle the worker with its shared chunk, so pass its URL explicitly.
 maplibregl.setWorkerUrl(workerUrl);
@@ -15,8 +14,13 @@ export const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 export const START_CENTER: [number, number] = [100.56, 13.735];
 
 export interface MapHandle extends PlotDraw {
-  /** Zoom to the plot and tilt the map so the block shows. Does nothing if already tilted. */
-  tilt(center: LngLat): void;
+  /**
+   * Fit the plot in the free part of the map, clear of the panel or sheet.
+   * A bearing tilts the view to 55 degrees and turns it. Null keeps the map flat and north up.
+   */
+  frame(ring: LngLat[], bearing: number | null): void;
+  /** Add the three.js layer below the drawing layers. Does nothing if it is there. */
+  add3d(layer: maplibregl.CustomLayerInterface): void;
   /** Mark one plot edge on the map. Null removes the mark. */
   highlight(edge: [LngLat, LngLat] | null): void;
   /** Draw a 500 m ring around a rail platform. Null removes it. */
@@ -27,6 +31,8 @@ export interface MapHandle extends PlotDraw {
   showContext(on: boolean): void;
 }
 
+const ZONE_COLOR = '#b5651d';
+const RAIL_COLOR = '#c0392b';
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 const RING_M = 500;
 
@@ -60,13 +66,13 @@ export default function MapView({ onPlot, handle }: Props) {
         id: 'y10-fill',
         type: 'fill',
         source: 'y10',
-        paint: { 'fill-color': '#b5651d', 'fill-opacity': 0.12 },
+        paint: { 'fill-color': ZONE_COLOR, 'fill-opacity': 0.12 },
       });
       map.addLayer({
         id: 'y10-line',
         type: 'line',
         source: 'y10',
-        paint: { 'line-color': '#b5651d', 'line-width': 1.5 },
+        paint: { 'line-color': ZONE_COLOR, 'line-width': 1.5 },
       });
       map.addSource('context', { type: 'geojson', data: getBuildings() });
       map.addLayer({
@@ -100,7 +106,7 @@ export default function MapView({ onPlot, handle }: Props) {
         id: 'ring',
         type: 'line',
         source: 'ring',
-        paint: { 'line-color': '#c0392b', 'line-width': 2, 'line-dasharray': [3, 2] },
+        paint: { 'line-color': RAIL_COLOR, 'line-width': 2, 'line-dasharray': [3, 2] },
       });
       map.addLayer({
         id: 'edge',
@@ -123,7 +129,7 @@ export default function MapView({ onPlot, handle }: Props) {
               id: 'rail',
               type: 'line',
               source: 'rail',
-              paint: { 'line-color': '#c0392b', 'line-width': 2 },
+              paint: { 'line-color': RAIL_COLOR, 'line-width': 2 },
             },
             'ring',
           );
@@ -132,28 +138,74 @@ export default function MapView({ onPlot, handle }: Props) {
         map.setPaintProperty('rail', 'line-color', [
           'case',
           ['==', ['get', 'status'], 'operating'],
-          '#c0392b',
+          RAIL_COLOR,
           '#8a8f98',
         ]);
       };
-      map.addLayer(threeLayer);
+      const add3d = (layer: maplibregl.CustomLayerInterface) => {
+        if (map.getLayer(layer.id)) return;
+        const firstDraw = map.getStyle().layers.find((l) => l.id.startsWith('td-'))?.id;
+        map.addLayer(layer, firstDraw);
+      };
       if (debug3d) {
-        threeLayer.setOrigin(START_CENTER);
-        threeLayer.addDebugBox();
+        import('../map/scene3d').then(({ threeLayer }) => {
+          add3d(threeLayer);
+          threeLayer.setOrigin(START_CENTER);
+          threeLayer.addDebugBox();
+        });
       }
-      const draw = createDraw(map, (ring) => onPlotRef.current(ring));
+      // Terra Draw loads after the map shows. Calls wait for it.
+      const drawing = import('../map/draw').then(({ createDraw }) =>
+        createDraw(map, (ring) => onPlotRef.current(ring)),
+      );
+      const draw: PlotDraw = {
+        start: () => void drawing.then((d) => d.start()),
+        clear: () => void drawing.then((d) => d.clear()),
+        setPlot: (ring) => void drawing.then((d) => d.setPlot(ring)),
+        stop: () => void drawing.then((d) => d.stop()),
+      };
       handle.current = {
         ...draw,
-        tilt: (center) => {
-          if (map.getPitch() < 40)
-            map.easeTo({ center, zoom: Math.max(map.getZoom(), 17), pitch: 55, duration: 800 });
+        add3d,
+        frame: (ring, bearing) => {
+          const lngs = ring.map((p) => p[0]);
+          const lats = ring.map((p) => p[1]);
+          const phone = window.innerWidth <= PHONE_MAX_W;
+          const edge = 32;
+          const padding = phone
+            ? { top: 72, left: edge, right: edge, bottom: window.innerHeight * SHEET_PEEK + edge }
+            : { top: 72, left: 72, bottom: edge, right: PANEL_W + edge };
+          map.fitBounds(
+            [
+              [Math.min(...lngs), Math.min(...lats)],
+              [Math.max(...lngs), Math.max(...lats)],
+            ],
+            {
+              padding,
+              maxZoom: 18.5,
+              duration: 900,
+              pitch: bearing === null ? 0 : 55,
+              bearing: bearing ?? 0,
+            },
+          );
         },
-        highlight: (edge) => set('edge', edge ? turf.lineString(edge) : EMPTY),
-        setRing: (platform) => {
+        highlight: (edge) =>
+          set(
+            'edge',
+            edge
+              ? {
+                  type: 'Feature',
+                  properties: {},
+                  geometry: { type: 'LineString', coordinates: edge },
+                }
+              : EMPTY,
+          ),
+        setRing: async (platform) => {
           if (platform) showRail();
+          const { buffer } = platform ? await import('@turf/turf') : { buffer: null };
           set(
             'ring',
-            (platform && turf.buffer(platform, RING_M, { units: 'meters', steps: 24 })) || EMPTY,
+            (platform && buffer?.(platform, RING_M, { units: 'meters', steps: 24 })) || EMPTY,
           );
         },
         showContext: (on) =>
@@ -165,7 +217,9 @@ export default function MapView({ onPlot, handle }: Props) {
       };
       // Test hook, only with ?test in the URL. It exists once the map is ready.
       if (new URLSearchParams(location.search).has('test')) {
-        (window as unknown as Record<string, unknown>).__setPlot = draw.setPlot;
+        drawing.then((d) => {
+          (window as unknown as Record<string, unknown>).__setPlot = d.setPlot;
+        });
       }
     });
     return () => {

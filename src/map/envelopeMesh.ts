@@ -1,33 +1,28 @@
 import * as THREE from 'three';
 import type { EngineResult, RulePlane } from '../types';
+import { BRAND, PLANE_KINDS, PLANE_STYLE } from '../ui/tokens';
 import { shapesOf, solid } from './shape';
 import { threeLayer } from './threeLayer';
 
 export type PlaneKind = RulePlane['kind'];
-export const PLANE_STYLE: Record<PlaneKind, { label: string; color: number }> = {
-  setback: { label: 'Setback', color: 0xe8871e },
-  height: { label: 'Height plane', color: 0x8e44ad },
-  clearance: { label: 'Clearance', color: 0x2e9e5b },
-};
-export const PLANE_KINDS = Object.keys(PLANE_STYLE) as PlaneKind[];
 
 const FILL = new THREE.MeshStandardMaterial({
-  color: 0x3b8ed0,
+  color: BRAND.envelope,
   transparent: true,
   opacity: 0.22,
   depthWrite: false,
   side: THREE.DoubleSide,
 });
-const LINE = new THREE.LineBasicMaterial({ color: 0x1d4f80 });
+const LINE = new THREE.LineBasicMaterial({ color: BRAND.envelopeLine });
 const FAINT_FILL = new THREE.MeshBasicMaterial({
-  color: 0x3b8ed0,
+  color: BRAND.envelope,
   transparent: true,
   opacity: 0.04,
   depthWrite: false,
   side: THREE.DoubleSide,
 });
 const FAINT_LINE = new THREE.LineBasicMaterial({
-  color: 0x1d4f80,
+  color: BRAND.envelopeLine,
   transparent: true,
   opacity: 0.3,
 });

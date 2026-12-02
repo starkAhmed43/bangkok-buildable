@@ -39,7 +39,7 @@ function WidthInput({
             if (e.target.valueAsNumber > 0) onValid(e.target.valueAsNumber);
           }}
         />
-        m
+        <span className="unit">m</span>
       </label>
       {!(parseFloat(text) > 0) && (
         <span className="warn">
@@ -65,7 +65,7 @@ export default function Frontages({ edgeCount, frontages, onChange, onHover }: P
   return (
     <>
       <h3>Road frontages</h3>
-      {frontages.length === 0 && <p className="note">No road found along the plot edges.</p>}
+      {frontages.length === 0 && <p className="empty-note">No road found along the plot edges.</p>}
       <ul className="frontages">
         {frontages.map((f) => {
           const limit = nearLimit(f.widthM);
@@ -81,6 +81,8 @@ export default function Frontages({ edgeCount, frontages, onChange, onHover }: P
               </span>
               <WidthInput edge={f.edge} widthM={f.widthM} onValid={(w) => edit(f.edge, w)} />
               <button
+                type="button"
+                aria-label={`Remove edge ${f.edge + 1}`}
                 onClick={() => {
                   onHover(null);
                   onChange(frontages.filter((x) => x.edge !== f.edge));
