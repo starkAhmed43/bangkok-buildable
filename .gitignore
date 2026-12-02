@@ -225,3 +225,6 @@ __marimo__/
 
 # Assignment brief (private, not tracked)
 brief/
+
+# Untrusted downloaded source PDFs
+research/sources/
