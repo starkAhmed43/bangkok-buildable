@@ -4,6 +4,7 @@ import type { Platform } from './data/rail';
 import type { SamplePlot } from './data/samples';
 import { runEngine } from './engine/client';
 import { deriveEdits, type Edits } from './engine/edits';
+import { MAX_VERTICES, simplifyPlot } from './engine/plot';
 import { cameraBearing } from './map/frame';
 import { bangkokAt, sunPosition } from './map/sun';
 import { FAR_CAP } from './rules/y10';
@@ -23,6 +24,7 @@ interface Site {
   frontages: RoadFrontage[];
   platform: Platform | null;
   railNote?: string;
+  noRoadData: boolean;
 }
 
 const SHADOW_RADIUS_M = 400;
@@ -53,8 +55,13 @@ export default function App() {
   const [sheet, setSheet] = useState<SheetHeight>('peek');
   const bearing = useRef<number | null>(null);
   const [sunDate, setSunDate] = useState(() => bangkokAt(new Date(), 15));
+  const [tooMany, setTooMany] = useState<number>();
+  // Every plot comes through here: drawn, edited, sample or test hook. Too many corners stop the engine.
   const changePlot = useCallback((ring: LngLat[] | null) => {
-    setPlot(ring);
+    const simple = ring && simplifyPlot(ring);
+    const over = simple && simple.length > MAX_VERTICES;
+    setTooMany(over ? simple.length : undefined);
+    setPlot(over ? null : simple);
     setDesignParams({});
   }, []);
   const changeType = (type: BuildingType) => {
@@ -272,6 +279,7 @@ export default function App() {
           onBuildingType: changeType,
           zone: site?.zone ?? null,
           warning: site?.warning,
+          noRoadData: site?.noRoadData ?? false,
           frontages: site?.frontages ?? [],
           onFrontages: (frontages) => {
             if (plot && site) edits.current = deriveEdits(plot, site.detected, frontages);
@@ -283,6 +291,7 @@ export default function App() {
             ),
           loading,
           error,
+          tooMany,
           platform: site?.platform ?? null,
           construction,
           onConstruction: setConstruction,

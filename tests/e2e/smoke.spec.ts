@@ -197,3 +197,37 @@ test.describe('phone', () => {
     await shot(page, 'phone');
   });
 });
+
+test('a plot with too many corners shows a message and no results', async ({ page }) => {
+  await page.goto('./?test');
+  await mapReady(page);
+  // A 40-corner zigzag on a 70 m plot. Every corner is more than 0.3 m off the line.
+  const ring = Array.from({ length: 80 }, (_, i) => {
+    const r = i % 2 ? 1 : 0.9;
+    const a = (2 * Math.PI * i) / 80;
+    return [
+      CENTRE[0] + (r * 35 * Math.cos(a)) / 111320,
+      CENTRE[1] + (r * 35 * Math.sin(a)) / 110574,
+    ];
+  });
+  await page.evaluate((r) => (globalThis as any).__setPlot(r), ring);
+  const body = page.getByRole('tabpanel');
+  await expect(body).toContainText(/too many corners \(\d+\)\. Draw it with 60 or fewer\./);
+  await expect(body.locator('.check')).toHaveCount(0);
+});
+
+test('the Site tab lists the data sources and the disclaimer', async ({ page }) => {
+  await page.goto('./?test');
+  await page.getByRole('button', { name: 'About the data' }).click();
+  const body = page.getByRole('tabpanel');
+  await expect(body).toContainText('Overture Maps Foundation (');
+  await expect(body).toContainText('not legal advice');
+});
+
+test('a render error shows the fallback with a reload button', async ({ page }) => {
+  await page.goto('./?test&crash');
+  await expect(page.getByText('Something went wrong. Reload the page to try again.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
+  await page.getByText('Details').click();
+  await expect(page.getByText('Test crash')).toBeVisible();
+});

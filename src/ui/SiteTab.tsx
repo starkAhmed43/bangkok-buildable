@@ -2,7 +2,9 @@ import * as Collapsible from '@radix-ui/react-collapsible';
 import { ChevronDown, Pencil, Trash2, TriangleAlert } from 'lucide-react';
 import type { Platform } from '../data/rail';
 import { SAMPLE_PLOTS, type SamplePlot } from '../data/samples';
+import { MAX_VERTICES } from '../engine/plot';
 import type { BuildingType, EngineResult, LngLat, RoadFrontage, ZoneInfo } from '../types';
+import AboutData from './AboutData';
 import CheckList from './CheckList';
 import Frontages from './Frontages';
 import { num } from './format';
@@ -28,6 +30,8 @@ export interface SiteProps {
   onBuildingType: (t: BuildingType) => void;
   zone: ZoneInfo | null;
   warning?: string;
+  noRoadData: boolean;
+  tooMany?: number;
   frontages: RoadFrontage[];
   onFrontages: (next: RoadFrontage[]) => void;
   onHover: (edge: number | null) => void;
@@ -107,6 +111,12 @@ export default function SiteTab(p: SiteProps) {
           Click each corner on the map. Click the last corner again to finish.
         </p>
       )}
+      {p.tooMany && (
+        <p className="callout warn">
+          <TriangleAlert size={16} aria-hidden /> This plot has too many corners ({p.tooMany}). Draw
+          it with {MAX_VERTICES} or fewer.
+        </p>
+      )}
       <Samples onSample={p.onSample} open={!plot} />
       {plot &&
         !zone &&
@@ -134,6 +144,7 @@ export default function SiteTab(p: SiteProps) {
             frontages={p.frontages}
             onChange={p.onFrontages}
             onHover={p.onHover}
+            noRoadData={p.noRoadData}
           />
           {p.platform && (
             <p className="note">
@@ -200,6 +211,7 @@ export default function SiteTab(p: SiteProps) {
           )}
         </>
       )}
+      <AboutData />
     </>
   );
 }

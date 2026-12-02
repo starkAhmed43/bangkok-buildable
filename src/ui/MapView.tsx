@@ -41,6 +41,8 @@ export interface MapHandle extends PlotDraw {
   showContext(on: boolean): void;
 }
 
+const ATTRIBUTION =
+  'Buildings: Overture Maps Foundation, Google Open Buildings · Roads and rail: © OpenStreetMap contributors · Zoning: Bangkok Metropolitan Administration';
 const ZONE_COLOR = '#b5651d';
 const RAIL_COLOR = '#c0392b';
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -72,7 +74,7 @@ export default function MapView({ onPlot, handle }: Props) {
     map.addControl(new maplibregl.NavigationControl(), 'top-left');
     // On a phone the attribution sits at the top, so it does not cover the map above the sheet.
     map.addControl(
-      new maplibregl.AttributionControl({ compact: true }),
+      new maplibregl.AttributionControl({ compact: true, customAttribution: ATTRIBUTION }),
       window.innerWidth <= PHONE_MAX_W ? 'top-right' : 'bottom-right',
     );
     map.on('load', () => {

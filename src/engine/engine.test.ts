@@ -198,6 +198,7 @@ class FakeWorker {
   postMessage(m: { requestId: number }) {
     this.posted.push(m);
   }
+  terminate() {}
 }
 
 describe('engine client', () => {
@@ -217,7 +218,7 @@ describe('engine client', () => {
     const second = runEngine(req);
     await expect(first).resolves.toBeNull();
     const w = FakeWorker.last;
-    w.onmessage?.({ data: { requestId: w.posted[1].requestId, error: 'bad plot' } });
+    w.onmessage?.({ data: { requestId: w.posted[0].requestId, error: 'bad plot' } });
     await expect(second).rejects.toThrow('bad plot');
 
     const third = runEngine(req);

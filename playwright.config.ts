@@ -3,7 +3,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   webServer: {
-    command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+    // CI builds before this step, so it only serves dist.
+    command: `${process.env.CI ? '' : 'npm run build && '}npm run preview -- --port 4173 --strictPort`,
     url: 'http://localhost:4173/bangkok-buildable/',
     reuseExistingServer: !process.env.CI,
   },

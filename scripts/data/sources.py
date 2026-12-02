@@ -10,8 +10,8 @@ import pyogrio
 
 sys.path.insert(0, str(Path(__file__).parent))
 import common as c  # noqa: E402
+from osm import PBF  # noqa: E402
 
-PBF = c.RAW / "osm/thailand-latest.osm.pbf"
 PBF_META = PBF.with_name(PBF.name + ".meta.json")
 
 

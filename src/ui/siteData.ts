@@ -1,5 +1,5 @@
 // Everything that needs turf lives here, so App loads it with a dynamic import after a plot exists.
-import { loadRoads } from '../data/cells';
+import { hasRoadData, loadRoads } from '../data/cells';
 import { nearestPlatform, type Platform } from '../data/rail';
 import { lookupZone } from '../data/zones';
 import { applyEdits, deriveEdits, type Edits } from '../engine/edits';
@@ -15,14 +15,16 @@ export interface SiteData {
   frontages: RoadFrontage[];
   platform: Platform | null;
   railNote?: string;
+  noRoadData: boolean;
   edits: Edits;
 }
 
 /** Look up zone, roads and rail for a plot. Earlier edits to the road frontages carry over. */
 export async function loadSite(plot: LngLat[], previous: Edits | null): Promise<SiteData> {
-  const [found, roads, rail] = await Promise.all([
+  const [found, roads, covered, rail] = await Promise.all([
     lookupZone(plot),
     loadRoads(plot),
+    hasRoadData(plot),
     nearestPlatform(plot).then(
       (platform) => ({ platform, railNote: undefined }),
       () => ({ platform: null, railNote: RAIL_FAILED }),
@@ -35,6 +37,7 @@ export async function loadSite(plot: LngLat[], previous: Edits | null): Promise<
     warning: found.warning,
     detected,
     frontages,
+    noRoadData: !covered,
     edits: deriveEdits(plot, detected, frontages),
     ...rail,
   };

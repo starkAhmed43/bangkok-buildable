@@ -92,6 +92,12 @@ describe('cells', () => {
     expect((await loadRoads(PLOT)).map((r) => r.id)).toEqual(['1']);
   });
 
+  it('says whether a cell covers the plot', async () => {
+    const { hasRoadData } = await import('./cells');
+    expect(await hasRoadData(PLOT)).toBe(true);
+    expect(await hasRoadData(PLOT.map(([x, y]) => [x + 1, y] as LngLat))).toBe(false);
+  });
+
   it('retries the index and a cell after a failed load', async () => {
     const { loadRoads } = await import('./cells');
     failing.add('cells/index.json');

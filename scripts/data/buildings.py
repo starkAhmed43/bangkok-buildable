@@ -1,5 +1,6 @@
 """Overture buildings per y.10 area (bbox + 1 km) via DuckDB from S3."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -105,7 +106,10 @@ def fetch(con, release: str, area: int, bbox) -> Path:
 
 def main() -> None:
     cached = c.CACHE / "overture-release.txt"
-    release = cached.read_text().strip() if cached.exists() else latest_release()
+    # OVERTURE_RELEASE pins the release. Otherwise use the cached one, or the latest.
+    release = os.environ.get("OVERTURE_RELEASE") or (
+        cached.read_text().strip() if cached.exists() else latest_release()
+    )
     print("Overture release:", release)
     cached.parent.mkdir(parents=True, exist_ok=True)
     cached.write_text(release)

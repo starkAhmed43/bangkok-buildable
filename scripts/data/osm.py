@@ -1,6 +1,7 @@
 """Extract roads, rail and platforms from the Geofabrik Thailand PBF for the y.10 areas (+1 km)."""
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -13,8 +14,11 @@ from shapely.geometry import LineString, Point, Polygon, box
 sys.path.insert(0, str(Path(__file__).parent))
 import common as c  # noqa: E402
 
-PBF_URL = "https://download.geofabrik.de/asia/thailand-latest.osm.pbf"
-PBF = c.RAW / "osm/thailand-latest.osm.pbf"
+# "latest" moves every day. Set OSM_PBF_URL to a dated extract (thailand-YYMMDD.osm.pbf) to pin it.
+PBF_URL = os.environ.get(
+    "OSM_PBF_URL", "https://download.geofabrik.de/asia/thailand-latest.osm.pbf"
+)
+PBF = c.RAW / "osm" / PBF_URL.rsplit("/", 1)[-1]
 PBF_META = PBF.with_name(PBF.name + ".meta.json")  # Last-Modified header of the download
 SKIP_HW = {
     "footway",

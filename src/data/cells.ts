@@ -142,6 +142,10 @@ function segmentHitsBox([x0, y0]: LngLat, [x1, y1]: LngLat, box: Box): boolean {
   return true;
 }
 
+/** Does any cell cover the area that loadRoads searches? */
+export const hasRoadData = async (plot: LngLat[]) =>
+  nearestCells(await loadIndex(), plotBox(plot, 200), 1).length > 0;
+
 /** Load the cells within 200 m of the plot and return their roads. */
 export async function loadRoads(plot: LngLat[]): Promise<RoadLine[]> {
   const box = plotBox(plot, 200);

@@ -55,9 +55,11 @@ interface Props {
   frontages: RoadFrontage[];
   onChange: (next: RoadFrontage[]) => void;
   onHover: (edge: number | null) => void;
+  /** No road data cell covers the plot. */
+  noRoadData?: boolean;
 }
 
-export default function Frontages({ edgeCount, frontages, onChange, onHover }: Props) {
+export default function Frontages({ edgeCount, frontages, onChange, onHover, noRoadData }: Props) {
   const marked = new Set(frontages.map((f) => f.edge));
   const free = Array.from({ length: edgeCount }, (_, i) => i).filter((i) => !marked.has(i));
   const edit = (edge: number, widthM: number) =>
@@ -65,7 +67,13 @@ export default function Frontages({ edgeCount, frontages, onChange, onHover }: P
   return (
     <>
       <h3>Road frontages</h3>
-      {frontages.length === 0 && <p className="empty-note">No road found along the plot edges.</p>}
+      {frontages.length === 0 && (
+        <p className="empty-note">
+          {noRoadData
+            ? 'No road data here. Add frontages by hand.'
+            : 'No road found along the plot edges.'}
+        </p>
+      )}
       <ul className="frontages">
         {frontages.map((f) => {
           const limit = nearLimit(f.widthM);

@@ -3,17 +3,21 @@ channels:
   - conda-forge
 dependencies:
   - python=3.12
-  - duckdb
-  - geopandas
-  - shapely>=2
-  - pyproj
-  - pyogrio
-  - requests
-  - pyosmium
-  - numpy
-  - rasterio
-  - earthengine-api
+  - duckdb=2.0
+  - geopandas=1.2
+  - shapely=2.2
+  - pyproj=3.8
+  - pyogrio=0.13
+  - requests=2.34
+  - pyosmium=4.3
+  - numpy=2.5
+  - pandas=3.1
   - nodejs=22
-  - pre-commit
-  - ruff
-  - pytest
+  - pre-commit=4.7
+  - ruff=0.17
+  - pytest=9.2
+  - pip
+  - pip:
+      - rasterio==1.5.*
+      - affine==3.0.*
+      - earthengine-api==1.7.*

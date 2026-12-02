@@ -317,6 +317,12 @@ input[type="range"] {
   transform: rotate(-90deg);
 }
 
+.about-data {
+  margin: 0 0 var(--s-2);
+  padding-left: var(--s-4);
+  font-size: var(--t-sm);
+}
+
 /* Label and value rows */
 .facts {
   display: grid;
@@ -980,4 +986,14 @@ h3 + .empty-note {
     width: 44px;
     height: 44px;
   }
+}
+
+.crash {
+  max-width: 32rem;
+  margin: var(--s-6) auto;
+  padding: 0 var(--s-4);
+}
+.crash pre {
+  white-space: pre-wrap;
+  font-size: var(--t-sm);
 }
