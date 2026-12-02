@@ -1,0 +1,36 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^public/data/
+      - id: end-of-file-fixer
+        exclude: ^public/data/
+      - id: mixed-line-ending
+        exclude: ^public/data/
+      - id: check-yaml
+      - id: check-json
+        exclude: ^public/data/
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=2048]
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+  - repo: local
+    hooks:
+      - id: biome
+        name: biome check
+        entry: npx biome check --write --no-errors-on-unmatched
+        language: system
+        types_or: [ts, tsx, javascript, json]
+        exclude: ^(public/data/|package-lock\.json$)
+      - id: tsc
+        name: typecheck
+        entry: npx tsc -b --noEmit
+        language: system
+        types_or: [ts, tsx]
+        pass_filenames: false

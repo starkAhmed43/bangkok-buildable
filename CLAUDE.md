@@ -18,9 +18,22 @@ Time-boxed build. Deadline: 4 Dec 2026, 15:15 UTC (20:45 IST).
 - Outputs (added): area and yield, binding constraint, parking and podium, FAR bonus options, clause citations, rail-distance check, shadow study.
 - Stretch, only if time, in this order: shareable URL, then sun-hours map, address search, rough financials, draft-plan preview.
 
+## Setup
+
+```
+conda env create -f environment.yml
+conda activate bkk
+npm ci
+pre-commit install
+npx playwright install chromium
+```
+
+Hooks run Ruff, Biome and a type check on each commit. Tests run in CI.
+
 ## Build plan
 
-- Vertical slices, each deployed end to end: slice 1 by Thu 3 Dec 06:00 IST, slice 2 by 14:00 IST, slice 3 by 23:00 IST.
+- Vertical slices. Slices are built and committed locally overnight on 2-3 Dec with no push. The user reviews on Thu 3 Dec morning and decides on push and deploy.
+- Each slice splits into data, engine and UI tasks run by parallel implementers on separate files, then one integration pass.
 - Feature freeze Thu 3 Dec 23:00 IST. After it, fix bugs only.
 - Deadline Fri 4 Dec 20:45 IST.
 - Full decisions: docs/decisions.md (entries 11-40 are the build plan).

@@ -228,3 +228,14 @@ brief/
 
 # Untrusted downloaded source PDFs
 research/sources/
+
+# Node and test output
+node_modules/
+dist/
+test-results/
+playwright-report/
+
+# Data downloads and caches
+data/raw/
+data/cache/
+*.tsbuildinfo

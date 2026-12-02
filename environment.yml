@@ -1,0 +1,17 @@
+name: bkk
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - duckdb
+  - geopandas
+  - shapely>=2
+  - pyproj
+  - pyogrio
+  - requests
+  - pyosmium
+  - numpy
+  - nodejs=22
+  - pre-commit
+  - ruff
+  - pytest

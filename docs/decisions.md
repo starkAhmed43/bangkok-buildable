@@ -42,3 +42,18 @@ One entry per judgement call. Newest last. Format: decision, reason, source.
 38. **Feature freeze Thu 3 Dec 23:00 IST.** After it, fix bugs only. The rest of the time goes to the write-up, transcripts and submission. Source: planning session, 2 Dec 2026 (user choice).
 39. **Stretch order: shareable URL first.** The URL hash holds plot, road, type and sliders. Source: planning session, 2 Dec 2026 (user choice).
 40. **Name: Bangkok Buildable.** Source: planning session, 2 Dec 2026 (user choice).
+41. **Overnight build is local only.** Slices are committed locally and not pushed until the user reviews them on 3 Dec. Local checks use vite preview and Playwright instead of Pages. Source: planning session, 2 Dec 2026 (user choice).
+42. **Processed data is committed, sized for slow connections.** First load under 1.5 MB gzipped. Per-plot data under 1 MB gzipped, from 500 m grid cells with short property names. Source: planning session, 2 Dec 2026 (user choice).
+43. **Pre-commit hooks run Ruff, Biome and a type check.** Tests run in CI. Source: planning session, 2 Dec 2026 (user choice).
+
+## Overnight decisions, needs review
+
+Made on the night of 2-3 Dec without the user. Each picks the safer option. Review on 3 Dec.
+
+O1. **A hotel counts as non-residential for open space (10% of plot).** MR 33 ข้อ 6 splits residential (30%) and other buildings (10%). A hotel is not a dwelling. Source: research/mr33-mr55-consolidated.md.
+O2. **The FAR block's top floor may be partial.** Checks count usable floor area up to the FAR limit. The envelope shows whole floors. Source: slice 1 engine design.
+O3. **Zones with FAR 0 show "no building rights" instead of an envelope.** This covers ขาว, ทหาร and ส. Source: BMA zoning data, FAR 0 in these zones.
+O4. **BMA data errors are not corrected yet.** These are the ย.9 FAR 6 / OSR 5 polygon and the ย.1 law link. They affect only the non-ย.10 preview. Decision 4 still holds. Source: research/bma-zoning-service.md.
+O5. **The `?test` URL flag exposes a plot-setting hook for end-to-end tests on the built site.** It changes nothing unless used. Source: slice 1 test setup.
+O6. **Zone lookup uses a point inside the plot.** A plot that crosses zones uses the zone at that point and shows a warning. Source: slice 1 review.
+O7. **Estimated heights and road widths are the norm.** Overture heights cover under 3% of buildings. OSM road widths cover under 1% of roads. Every estimate is labelled. Source: scripts/data output, 2 Dec 2026.

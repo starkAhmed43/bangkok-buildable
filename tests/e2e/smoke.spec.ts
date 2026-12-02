@@ -1,0 +1,44 @@
+import { expect, test } from '@playwright/test';
+
+test('page loads with map and tabs', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // Tile and style fetches can fail when the machine blocks the network.
+  // The browser logs those as console errors, so skip network-failure messages.
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/Failed to load resource|net::|Failed to fetch/i.test(m.text())) {
+      errors.push(m.text());
+    }
+  });
+
+  await page.goto('./');
+  await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+  for (const name of ['Site', 'Rules', 'Envelope', 'Designs']) {
+    await expect(page.getByRole('tab', { name })).toBeVisible();
+  }
+  await page.waitForTimeout(1500);
+  expect(errors).toEqual([]);
+});
+
+// Centre of a 40 m x 50 m plot inside a ย.10 area. The test hook exists only with ?test.
+const CENTRE = [100.5588, 13.7354];
+const dLng = 20 / (111320 * Math.cos((13.7354 * Math.PI) / 180));
+const dLat = 25 / 110574;
+export const RING = [
+  [CENTRE[0] - dLng, CENTRE[1] - dLat],
+  [CENTRE[0] + dLng, CENTRE[1] - dLat],
+  [CENTRE[0] + dLng, CENTRE[1] + dLat],
+  [CENTRE[0] - dLng, CENTRE[1] + dLat],
+];
+
+test('a plot shows zone, area and a FAR check', async ({ page }) => {
+  await page.goto('./?test');
+  await page.waitForFunction(() => '__setPlot' in globalThis);
+  await page.evaluate((ring) => (globalThis as any).__setPlot(ring), RING);
+  const body = page.getByRole('tabpanel');
+  await expect(body).toContainText('Zone ย.10');
+  await expect(body).toContainText(/(1,9\d\d|2,0\d\d) m²/);
+  await expect(body.locator('.check', { hasText: 'Floor area ratio' })).toBeVisible();
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: process.env.SHOT ?? 'test-results/slice1.png' });
+});
