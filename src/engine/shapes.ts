@@ -1,7 +1,7 @@
 import type { XY } from '../types';
 import { intersect, outsideArea, ringsArea } from './clip';
 import type { Edge } from './envelope';
-import { centroid, scaleAbout, signedArea } from './geo';
+import { centroid, pointInRing, scaleAbout, signedArea } from './geo';
 
 /** Plan axes: s runs along the main road edge, t runs from that edge into the plot. */
 export interface Frame {
@@ -211,20 +211,59 @@ export function layoutRows(
   return out.units > 0 ? out : null;
 }
 
-/** Rectangle of the core, centred on the floor centre or near it. Null if none fits inside. */
+/** Frames aligned to the longest edges of a ring, one per direction. An L or concave floor has one per wing. */
+function wingFrames(ring: XY[]): Frame[] {
+  const seen = new Set<number>();
+  return ring
+    .map((a, i) => ({ a, b: ring[(i + 1) % ring.length] }))
+    .sort(
+      (x, y) =>
+        Math.hypot(y.b[0] - y.a[0], y.b[1] - y.a[1]) - Math.hypot(x.b[0] - x.a[0], x.b[1] - x.a[1]),
+    )
+    .flatMap(({ a, b }): Frame[] => {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const u: XY = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      // A direction and its turn by 90 degrees give the same rectangles.
+      const deg = Math.round((Math.atan2(u[1], u[0]) * 180) / Math.PI + 360) % 90;
+      if (seen.has(deg)) return [];
+      seen.add(deg);
+      return [{ u, n: [-u[1], u[0]] }];
+    })
+    .slice(0, 4);
+}
+
+/**
+ * Rectangle of the core, near the floor centre. It tries the plan frame first, then a frame along
+ * each wing. In each frame it tries the centre, points toward the corners, then a grid of points
+ * inside the floor. Null if none fits.
+ */
 export function coreRect(f: Frame, rings: XY[][], sharePct: number): XY[] | null {
   const big = outer(rings);
   if (!big) return null;
   const a = (sharePct / 100) * ringsArea(rings);
   const c = centroid(big);
-  const tries: XY[] = [
-    c,
-    ...big.slice(0, 8).map((v): XY => [c[0] + 0.3 * (v[0] - c[0]), c[1] + 0.3 * (v[1] - c[1])]),
-  ];
-  for (const p of tries) {
-    for (const ratio of [1.3, 1 / 1.3, 2.5, 0.4, 5, 0.2]) {
-      const r = rectOfArea(f, p, a, ratio);
-      if (contained([r], rings)) return r;
+  const toward = big
+    .slice(0, 8)
+    .map((v): XY => [c[0] + 0.3 * (v[0] - c[0]), c[1] + 0.3 * (v[1] - c[1])]);
+  const grid = (frame: Frame): XY[] => {
+    const b = boxOf(frame, [big]);
+    const cells = Array.from(
+      { length: 25 },
+      (_, i): XY =>
+        at(
+          frame,
+          b.s0 + ((Math.floor(i / 5) + 0.5) / 5) * (b.s1 - b.s0),
+          b.t0 + (((i % 5) + 0.5) / 5) * (b.t1 - b.t0),
+        ),
+    );
+    return cells.filter((p) => pointInRing(p, big));
+  };
+  for (const frame of [f, ...wingFrames(big)]) {
+    for (const p of [c, ...toward, ...grid(frame)]) {
+      for (const ratio of [1.3, 1 / 1.3, 2.5, 0.4, 5, 0.2]) {
+        const r = rectOfArea(frame, p, a, ratio);
+        if (contained([r], rings)) return r;
+      }
     }
   }
   return null;

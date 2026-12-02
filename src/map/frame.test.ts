@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LngLat, RoadFrontage } from '../types';
-import { frontBearing } from './frame';
+import { cameraFor, frontBearing } from './frame';
 
 // Edge 0 runs along the south side, edge 2 along the north side.
 const ring: LngLat[] = [
@@ -29,5 +29,31 @@ describe('frontBearing', () => {
   });
   it('is 0 without a frontage', () => {
     expect(frontBearing(ring, [])).toBe(0);
+  });
+});
+
+describe('cameraFor', () => {
+  // 40 m x 50 m plot near 13.7 N, 64 m across.
+  const lat = 13.7354;
+  const plot: LngLat[] = [
+    [100.5, lat],
+    [100.5 + 40 / (111320 * Math.cos((lat * Math.PI) / 180)), lat],
+    [100.5 + 40 / (111320 * Math.cos((lat * Math.PI) / 180)), lat + 50 / 110574],
+    [100.5, lat + 50 / 110574],
+  ];
+  const widthPx = (zoom: number, spanM: number) =>
+    spanM / ((78271.517 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom);
+  it('makes the plot width on screen take the share of the free width', () => {
+    // Facing north, the width across the view is the 40 m east-west side.
+    const { zoom } = cameraFor(plot, 400, 0.25, 0);
+    expect(widthPx(zoom, 40)).toBeCloseTo(100, -1);
+    // Facing east, the width across the view is the 50 m north-south side, so the view zooms out.
+    expect(cameraFor(plot, 400, 0.25, 90).zoom).toBeCloseTo(zoom - Math.log2(50 / 40), 2);
+    expect(cameraFor(plot, 400, 0.125, 0).zoom).toBeCloseTo(zoom - 1, 6);
+  });
+  it('stops at zoom 18.2 and centres on the plot', () => {
+    const { zoom, center } = cameraFor(plot, 4000, 0.9, 0);
+    expect(zoom).toBe(18.2);
+    expect(center[0]).toBeCloseTo(100.5 + 20 / (111320 * Math.cos((lat * Math.PI) / 180)), 6);
   });
 });

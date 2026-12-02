@@ -9,6 +9,7 @@ const none: ParkingUse = {
   officeM2: 0,
   retailM2: 0,
   buildingM2: 0,
+  heightM: 0,
 };
 
 describe('parking, bylaw 2544 ข้อ 84', () => {
@@ -42,13 +43,22 @@ describe('parking, bylaw 2544 ข้อ 84', () => {
       }),
     ).toBe(57);
   });
-  it('a building of 10,000 m² or more takes the larger of the sum and 1 per 120 m²', () => {
+  it('a large building takes the larger of the sum and 1 per 120 m²', () => {
     // Office 12,000 m²: 200 by use, 100 by area, so 200
     expect(requiredStalls('office', { ...none, officeM2: 12000, buildingM2: 12000 })).toBe(200);
     // 60 units of 60 m² in 12,000 m²: 60 by use, 100 by area, so 100
     expect(requiredStalls('condo', { ...none, units: 60, unitNetM2: 60, buildingM2: 12000 })).toBe(
       100,
     );
+  });
+  it('a building is large above 2,000 m², or from 15 m high above 1,000 m² (bylaw ข้อ 5(101))', () => {
+    const condo = { ...none, units: 20, unitNetM2: 30 };
+    // 20 small units need no stall by unit. 1 per 120 m² applies only to a large building.
+    expect(requiredStalls('condo', { ...condo, buildingM2: 2000 })).toBe(0);
+    expect(requiredStalls('condo', { ...condo, buildingM2: 2001 })).toBe(17);
+    expect(requiredStalls('condo', { ...condo, buildingM2: 1500, heightM: 14.9 })).toBe(0);
+    expect(requiredStalls('condo', { ...condo, buildingM2: 1500, heightM: 15 })).toBe(13);
+    expect(requiredStalls('condo', { ...condo, buildingM2: 1000, heightM: 30 })).toBe(0);
   });
   it('a unit of 240 m² or less needs 1 stall, a larger one 1 per 120 m² (ข้อ 84(11))', () => {
     expect(rowUnitStalls(100)).toBe(1);

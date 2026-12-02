@@ -54,7 +54,7 @@
       }
     ],
     "bindingRuleId": "access",
-    "whatIfs": ["road"]
+    "whatIfs": []
   },
   "approx": {
     "railDistanceM": 716.6,

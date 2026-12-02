@@ -63,8 +63,8 @@
         "pass": true
       }
     ],
-    "bindingRuleId": "height-plane",
-    "whatIfs": ["bonus-rain-tank"]
+    "bindingRuleId": "far",
+    "whatIfs": ["bonus-energy", "bonus-rain-tank"]
   },
   "approx": {
     "railDistanceM": 252.5,

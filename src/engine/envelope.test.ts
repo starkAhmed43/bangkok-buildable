@@ -106,12 +106,28 @@ describe('high-rise, MR 33', () => {
     expect(s.checks.find((c) => c.id === 'far')?.value).toBeCloseTo(9800 / s.plotAreaM2, 2);
     expect(s.rules.find((x) => x.id === 'access')).toMatchObject({ applies: true, binding: true });
   });
-  it('needs a road of 18 m above 30,000 m2', () => {
-    // 3000 m2 plot (50 x 60), FAR 10 -> 30,000 is not above; FAR 10 on 3300 m2 is. Use 55 x 60 = 3300 m2: 33,000 m2.
-    const big = compute(
-      input({ plotXY: rectXY(55, 60), zone: { ...ZONE, far: 10 }, frontages: [front(0, 12)] }),
-    );
-    expect(big.checks.find((c) => c.id === 'access')).toMatchObject({ pass: false, value: 0 });
+  it('caps the building at 30,000 m² on a road under 18 m, MR 33 ข้อ 2', () => {
+    // 60 x 80 = 4,800 m² at FAR 8 allows 38,400 m². A 12 m road holds a high-rise up to 30,000 m².
+    const run = (roadM: number) =>
+      compute(input({ plotXY: rectXY(60, 80), frontages: [front(0, roadM)] }), false);
+    const narrow = run(12);
+    expect(narrow.envelopeMode).toBe('high-rise');
+    expect(narrow.maxFloorAreaM2).toBeCloseTo(38400, 0);
+    const gfa = narrow.designs.map((d) => d.metrics.gfaM2);
+    expect(Math.max(...gfa)).toBeLessThanOrEqual(30000);
+    expect(Math.max(...gfa)).toBeGreaterThan(29000);
+    const note = (r: typeof narrow) => r.designs[0].checks.find((c) => c.id === 'access')?.note;
+    expect(note(narrow)).toMatch(/right-of-way of 10 m/);
+    expect(narrow.rules.find((x) => x.id === 'access')?.value).toMatch(/stops at 30,000/);
+    // A road of 18 m lifts the cap. The design check then asks for that road, as the design is over 30,000 m².
+    const wide = run(18);
+    expect(Math.max(...wide.designs.map((d) => d.metrics.gfaM2))).toBeGreaterThan(36000);
+    expect(note(wide)).toMatch(/right-of-way of 18 m/);
+  });
+  it('gives no high-rise on a road under 10 m', () => {
+    const r = compute(input({ plotXY: rectXY(60, 80), frontages: [front(0, 8)] }), false);
+    expect(r.envelopeMode).toBe('low-rise');
+    expect(r.checks.find((c) => c.id === 'access')).toMatchObject({ pass: false });
   });
 });
 
@@ -292,33 +308,51 @@ describe('access frontage, MR 33 ข้อ 2', () => {
 });
 
 describe('use conditions, frontage length (Plan ข้อ 36)', () => {
-  const hotel = (
+  // A flag plot: a front of `w` m on the road, then a body of 34 m x 50 m. At FAR 5 the building
+  // holds 5,000 to 10,000 m², so commerce over 5,000 m² needs a 12 m road.
+  const flag = (w: number): XY[] => [
+    [0, 0],
+    [w, 0],
+    [w, 10],
+    [34, 10],
+    [34, 60],
+    [0, 60],
+  ];
+  const shop = (
     xy: XY[],
     fronts: ReturnType<typeof front>[],
     railDistanceM: number | null = null,
   ) =>
     compute(
-      input({ plotXY: xy, buildingType: 'hotel', frontages: fronts, railDistanceM }),
+      input({
+        plotXY: xy,
+        zone: { ...ZONE, far: 5 },
+        buildingType: 'retail',
+        frontages: fronts,
+        railDistanceM,
+      }),
     ).checks.find((c) => c.id === 'use-condition')!;
   it('fails 3 m of frontage on a 12 m road', () => {
-    const c = hotel(rectXY(3, 50), [front(0, 12)]);
+    const c = shop(flag(3), [front(0, 12)]);
     expect(c).toMatchObject({ pass: false, limit: 12 });
     expect(c.value).toBeCloseTo(3, 3);
     expect(c.note).toMatch(/not checked/);
   });
   it('passes 12 m of frontage on a 12 m road, also in two edges', () => {
-    expect(hotel(rectXY(12, 50), [front(0, 12)]).pass).toBe(true);
+    expect(shop(flag(12.5), [front(0, 12)]).pass).toBe(true);
     const split: XY[] = [
       [0, 0],
       [6.1, 0],
       [12.2, 0],
-      [12.2, 50],
-      [0, 50],
+      [12.2, 10],
+      [34, 10],
+      [34, 60],
+      [0, 60],
     ];
-    expect(hotel(split, [front(0, 12, 'r'), front(1, 12, 'r')]).pass).toBe(true);
+    expect(shop(split, [front(0, 12, 'r'), front(1, 12, 'r')]).pass).toBe(true);
   });
   it('lets a platform within 500 m pass, 500 m included', () => {
-    expect(hotel(rectXY(3, 50), [front(0, 12)], 500)).toMatchObject({ pass: true, value: 500 });
-    expect(hotel(rectXY(3, 50), [front(0, 12)], 500.5).pass).toBe(false);
+    expect(shop(flag(3), [front(0, 12)], 500)).toMatchObject({ pass: true, value: 500 });
+    expect(shop(flag(3), [front(0, 12)], 500.5).pass).toBe(false);
   });
 });

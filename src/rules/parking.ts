@@ -1,10 +1,18 @@
 import type { BuildingType } from '../types';
 
 export const PARKING_CLAUSE = 'Parking, bylaw 2544 ข้อ 84';
+export const RETAIL_PARKING_READING =
+  'Assumed reading: general commerce uses ข้อ 84(18), 1 stall per 60 m². The department-store rate of ข้อ 84(5), 1 per 20 m², is not used.';
 /** Condominium units of this net area or more need 1 stall each (ข้อ 83(3), 84(3)). */
 export const CONDO_UNIT_M2 = 60;
-/** Buildings of this floor area or more also need 1 stall per 120 m² (ข้อ 84(16)). Our reading. */
-export const LARGE_BUILDING_M2 = 10000;
+/**
+ * A large building (อาคารขนาดใหญ่, bylaw ข้อ 5(101)) has over 2,000 m² of floor area, or is 15 m
+ * high or more with over 1,000 m². It also needs 1 stall per 120 m² (ข้อ 84(16)).
+ */
+export const LARGE_BUILDING = { m2: 2000, tallM: 15, tallM2: 1000 };
+export const isLargeBuilding = (floorM2: number, heightM: number): boolean =>
+  floorM2 > LARGE_BUILDING.m2 ||
+  (heightM >= LARGE_BUILDING.tallM && floorM2 > LARGE_BUILDING.tallM2);
 
 /** Hotel stalls, bylaw ข้อ 84(2). Each fraction counts as 1 stall (ข้อ 85). */
 export function hotelStalls(rooms: number): number {
@@ -34,6 +42,7 @@ export interface ParkingUse {
   officeM2: number;
   retailM2: number;
   buildingM2: number;
+  heightM: number;
 }
 
 /**
@@ -55,5 +64,7 @@ export function requiredStalls(type: BuildingType, u: ParkingUse): number {
     shophouse: u.rowStalls,
     detached: 0,
   }[type];
-  return u.buildingM2 >= LARGE_BUILDING_M2 ? Math.max(byUse, Math.ceil(u.buildingM2 / 120)) : byUse;
+  return isLargeBuilding(u.buildingM2, u.heightM)
+    ? Math.max(byUse, Math.ceil(u.buildingM2 / 120))
+    : byUse;
 }

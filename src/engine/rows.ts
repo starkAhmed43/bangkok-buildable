@@ -1,10 +1,13 @@
+import { RETAIL_PARKING_READING } from '../rules/parking';
 import { QUOTES, type Quote } from '../rules/quotes';
 import {
   ACCESS,
   CLEARANCE_M,
   FAR_CAP,
+  HOTEL_OPEN_SPACE_READING,
   isResidential,
   OPEN_SPACE_LARGEST_FLOOR_PCT,
+  PERVIOUS_SHARE,
   RAIL_M,
   roadSetbackM,
   type UseCondition,
@@ -25,6 +28,7 @@ export type Binding =
   | 'open-mr55';
 
 export interface RowCtx {
+  zone: string;
   type: BuildingType;
   zoneFar: number;
   far: number;
@@ -34,10 +38,14 @@ export interface RowCtx {
   tFarM2: number;
   usableM2: number;
   largestFloorM2: number;
+  /** Open space the rules ask for, the largest of the three tests. */
+  minOpenM2: number;
   edges: Edge[];
   variant: Variant;
   bigNeeded: boolean;
   access: { frontM: number; roadM: number; widthM: number } | null;
+  /** Most floor area MR 33 ข้อ 2 lets this plot hold as a high-rise, when it is below the FAR limit. */
+  accessCapM2: number | null;
   dropPlane: Map<number, 'corner' | 'parallel'>;
   use: { cond: UseCondition | null; maxWidthM: number; railDistanceM: number | null };
   binding: Binding;
@@ -67,11 +75,39 @@ function row(
   };
 }
 
+/** The Thai text is the ย.10 clause. Its translation shows the ย.10 numbers only in ย.10. */
+function zoneQuote(q: Quote, zoneLimit: string, zone: string): Quote {
+  return zone === 'ย.10'
+    ? q
+    : { ...q, en: `The quote is the ย.10 clause. Its numbers do not apply here. ${zoneLimit}.` };
+}
+
 function setbackQuote(f: RoadFrontage, covered: boolean): Quote {
   if (f.widthM < 6) return covered ? QUOTES.setbackUnder10 : QUOTES.setbackNarrow;
   if (!covered) return QUOTES.setbackLow;
   if (f.widthM < 10) return QUOTES.setbackUnder10;
   return f.widthM <= 20 ? QUOTES.setback10to20 : QUOTES.setbackOver20;
+}
+
+function parkingValue(type: BuildingType): string {
+  const large =
+    'A large building (over 2,000 m², or 15 m high or more and over 1,000 m²) also needs 1 stall per 120 m². The larger figure applies.';
+  switch (type) {
+    case 'condo':
+      return `1 stall per unit of 60 m² net or more (ข้อ 84(3)). ${large}`;
+    case 'hotel':
+      return `10 stalls for the first 30 rooms, then 1 per 5 rooms up to 100, then 1 per 10 rooms (ข้อ 84(2)). ${large}`;
+    case 'office':
+      return `1 stall per 60 m² from 300 m² (ข้อ 84(6)). ${large}`;
+    case 'retail':
+      return `1 stall per 60 m² from 300 m² (ข้อ 84(18)). ${RETAIL_PARKING_READING} ${large}`;
+    case 'mixed':
+      return `Each use is counted and rounded up (ข้อ 85). Homes: 1 per unit of 60 m² net or more. Shops: 1 per 60 m². ${RETAIL_PARKING_READING} ${large}`;
+    case 'detached':
+      return 'No stall count for a detached house in the bylaw. The design assumes 2 carport stalls.';
+    default:
+      return 'At least 1 stall per unit, or 1 per 120 m² for a unit over 240 m² (ข้อ 84(11)). A townhouse counts as a shophouse.';
+  }
 }
 
 export function buildRows(c: RowCtx): RuleRow[] {
@@ -83,29 +119,36 @@ export function buildRows(c: RowCtx): RuleRow[] {
   const rows: RuleRow[] = [
     row(
       'far',
-      QUOTES.far,
+      zoneQuote(QUOTES.far, `${c.zone} limit: ${c.zoneFar} : 1`, c.zone),
       `${c.far} : 1, up to ${m(c.tFarM2, 0)} m². The mass uses ${m(c.usableM2, 0)} m².`,
       true,
       is('far'),
     ),
     row(
       'osr',
-      QUOTES.osr,
+      zoneQuote(QUOTES.osr, `${c.zone} limit: ${c.osrPct}% of total floor area`, c.zone),
       `At least ${c.osrPct}% of ${m(c.usableM2, 0)} m² = ${m((c.osrPct / 100) * c.usableM2, 0)} m² open`,
       true,
       is('osr'),
     ),
     row(
+      'pervious',
+      QUOTES.pervious,
+      `At least ${PERVIOUS_SHARE.value}% of the open space (${m(c.minOpenM2, 0)} m²) = ${m((PERVIOUS_SHARE.value / 100) * c.minOpenM2, 0)} m² planted. The design check assumes the open space on the ground can be planted.`,
+      true,
+      false,
+    ),
+    row(
       'open-mr33',
       res ? QUOTES.openMr33 : QUOTES.openMr33Other,
-      open(c.plotPct),
+      `${open(c.plotPct)}${c.type === 'hotel' ? `. ${HOTEL_OPEN_SPACE_READING}` : ''}`,
       true,
       is('open-plot'),
     ),
     row(
       'open-bylaw',
       res ? QUOTES.openBylaw : QUOTES.openBylawOther,
-      open(c.plotPct),
+      `${open(c.plotPct)}${c.type === 'hotel' ? `. ${HOTEL_OPEN_SPACE_READING}` : ''}`,
       true,
       is('open-plot'),
     ),
@@ -222,7 +265,7 @@ export function buildRows(c: RowCtx): RuleRow[] {
       'access',
       QUOTES.access,
       c.access
-        ? `Needs ${ACCESS.frontageM} m of frontage on a road of ${c.access.roadM} m or more. Plot has ${m(c.access.frontM)} m on a road of ${m(c.access.widthM)} m.`
+        ? `Needs ${ACCESS.frontageM} m of frontage on a road of ${c.access.roadM} m or more. Plot has ${m(c.access.frontM)} m on a road of ${m(c.access.widthM)} m.${c.accessCapM2 === null ? '' : ` A building over ${ACCESS.bigAreaM2.toLocaleString('en-US')} m² needs a road of ${ACCESS.bigRoadM} m or more, so the high-rise stops at ${Math.round(c.accessCapM2).toLocaleString('en-US')} m².`}`
         : 'Only for a building of 23 m or more, or 10,000 m² or more.',
       c.access !== null,
       is('cap'),
@@ -258,5 +301,6 @@ export function buildRows(c: RowCtx): RuleRow[] {
           false,
         ),
   );
+  rows.push(row('parking', QUOTES.parking, parkingValue(c.type), true, false));
   return rows;
 }

@@ -13,12 +13,19 @@ export const OPEN_SPACE_LARGEST_FLOOR_PCT: Rule<number> = {
   value: 30,
   clause: 'Open space, MR 55 ข้อ 33',
 };
+/** Planting area (pervious) is at least this share of the open space, Plan ข้อ 17(2). */
+export const PERVIOUS_SHARE: Rule<number> = {
+  value: 50,
+  clause: 'Planting area, Plan ข้อ 17(2)',
+};
 export const FAR_CAP: Rule<number> = { value: 10, clause: 'National FAR cap, MR 33 ข้อ 5' };
 export const HIGH_RISE_M: Rule<number> = { value: 23, clause: 'High-rise, MR 33 ข้อ 4' };
 export const EXTRA_LARGE_M2: Rule<number> = {
   value: 10000,
   clause: 'Extra-large (total floor area, all storeys), MR 33 ข้อ 4',
 };
+export const HOTEL_OPEN_SPACE_READING =
+  'Assumed reading: a hotel is not a dwelling (MR 33 ข้อ 6), so the 10% rule applies.';
 export const FAR_CLAUSE = 'Floor area ratio, Plan ข้อ 17(1)';
 export const OSR_CLAUSE = 'Open space ratio, Plan ข้อ 17(2)';
 
@@ -44,6 +51,7 @@ export const ACCESS = {
   bigAreaM2: 30000,
   clause: 'Access, MR 33 ข้อ 2',
 };
+export const HOTEL_ROOM_LIMIT = 80;
 export const RAIL_M = 500;
 export const RAIL_CLAUSE = 'Plan ข้อ 37';
 /** The envelope stops at this height, or when a floor is smaller than MIN_SLICE_M2. */
@@ -78,9 +86,18 @@ export interface UseCondition {
 }
 
 /** Plan ข้อ 17 conditions for non-residential uses. Null when the type has none at this size. */
-export function landUseCondition(type: BuildingType, floorAreaM2: number): UseCondition | null {
-  if (type === 'hotel')
-    return { id: 'hotel', label: 'Hotel over 80 rooms', roadM: 12, clause: 'Plan ข้อ 17 item 8' };
+export function landUseCondition(
+  type: BuildingType,
+  floorAreaM2: number,
+  rooms: number,
+): UseCondition | null {
+  if (type === 'hotel' && rooms > HOTEL_ROOM_LIMIT)
+    return {
+      id: 'hotel',
+      label: `Hotel over ${HOTEL_ROOM_LIMIT} rooms`,
+      roadM: 12,
+      clause: 'Plan ข้อ 17 item 8',
+    };
   if (type === 'office' && floorAreaM2 > 10000)
     return {
       id: 'office',

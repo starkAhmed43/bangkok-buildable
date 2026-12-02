@@ -3,6 +3,8 @@ const MEANINGS: [string, string][] = [
   ['far-cap', 'The national upper limit on total floor area for high-rise buildings.'],
   ['far', 'Total floor area divided by plot area.'],
   ['osr', 'Open space divided by total floor area.'],
+  ['pervious', 'Ground that lets water soak in and holds plants.'],
+  ['parking', 'The number of car stalls a building must provide.'],
   ['open', 'Land that stays free of buildings.'],
   ['setback', 'The distance a building keeps back from the road.'],
   ['height-plane', 'Height at any point is at most twice its distance to the far road edge.'],

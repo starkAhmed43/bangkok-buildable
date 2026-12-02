@@ -15,8 +15,24 @@ import {
   TOWNHOUSE_MAX_FLOORS,
   UNIT_GROSS_M2,
 } from '../rules/design';
-import { PARKING_CLAUSE, ROW_BIG_UNIT_M2, requiredStalls, rowUnitStalls } from '../rules/parking';
-import { EXTRA_LARGE_M2, FAR_CLAUSE, HIGH_RISE_M, MIN_SLICE_M2, OSR_CLAUSE } from '../rules/y10';
+import {
+  PARKING_CLAUSE,
+  RETAIL_PARKING_READING,
+  ROW_BIG_UNIT_M2,
+  requiredStalls,
+  rowUnitStalls,
+} from '../rules/parking';
+import {
+  EXTRA_LARGE_M2,
+  FAR_CLAUSE,
+  HIGH_RISE_M,
+  HOTEL_OPEN_SPACE_READING,
+  HOTEL_ROOM_LIMIT,
+  MIN_SLICE_M2,
+  OPEN_SPACE_LARGEST_FLOOR_PCT,
+  OSR_CLAUSE,
+  PERVIOUS_SHARE,
+} from '../rules/y10';
 import type {
   BuildingType,
   Check,
@@ -73,8 +89,10 @@ export interface DesignCtx {
   plotPct: number;
   plotClause: string;
   residential: boolean;
-  access: Check | null;
-  landUseCheck: (gfaM2: number) => Check | null;
+  /** The MR 33 ข้อ 2 access check for a building of this floor area. Null for a house type. */
+  access: ((gfaM2: number) => Check) | null;
+  /** The Plan ข้อ 17 use condition for this floor area and hotel room count. */
+  landUseCheck: (gfaM2: number, rooms: number) => Check | null;
   params: Record<string, Record<string, number>>;
 }
 
@@ -104,6 +122,8 @@ interface Plan {
   basementM2: number;
   /** Parking floor area left out of FAR and OSR: the extra public stalls (Plan ข้อ 54 para 2). */
   exemptM2: number;
+  /** Floors left out at the top so that the parking fits in the basement cap. */
+  trimmed: number;
   coreShare: number | null;
   units: number | null;
   required: number;
@@ -137,6 +157,7 @@ interface Geo {
   masters: Map<string, XY[][]>;
   shapes: Map<string, Map<XY[][], XY[][]>>;
   layouts: Map<string, RowLayout | null>;
+  cores: Map<XY[][], Map<number, XY[] | null>>;
 }
 
 /** The master footprint cut to floor k of the envelope. Equal slices share one result. */
@@ -167,12 +188,30 @@ function shapeAt(g: Geo, key: string, shape: (e: XY[][]) => XY[][], e: XY[][]): 
   return made;
 }
 
-/** Stack floors from the ground up until `limitM2`. The last floor may be partial. */
+/** The core of a floor, or null if none fits. Equal floors share one result. */
+function coreAt(g: Geo, rings: XY[][], sharePct: number): XY[] | null {
+  const byShare = g.cores.get(rings) ?? new Map<number, XY[] | null>();
+  g.cores.set(rings, byShare);
+  if (!byShare.has(sharePct)) byShare.set(sharePct, coreRect(g.f, rings, sharePct));
+  return byShare.get(sharePct)!;
+}
+
+/** Indexes of the floors (basements first) where no core fits. */
+function coreFailOf(g: Geo, plan: Plan): number[] {
+  const rings = [...Array(plan.basement).fill(g.e0), ...plan.layers.map((l) => l.rings)];
+  return rings.flatMap((r, i) => (coreAt(g, r, plan.coreShare!) ? [] : [i]));
+}
+
+/**
+ * Stack floors from the ground up until `limitM2`. The last floor may be partial.
+ * `useCap` limits the floor area of one use, such as the hotel rooms.
+ */
 function stack(
   g: Geo,
   footprint: (k: number) => XY[][],
   use: (k: number) => FloorUse,
   limitM2: number,
+  useCap?: { use: FloorUse; m2: number },
 ): Layer[] {
   const { env } = g.ctx;
   const layers: Layer[] = [];
@@ -180,7 +219,9 @@ function stack(
   for (let k = 0; k < env.length; k++) {
     let rings = footprint(k);
     let area = ringsArea(rings);
-    const room = limitM2 - gfa;
+    let room = limitM2 - gfa;
+    if (useCap && use(k) === useCap.use)
+      room = Math.min(room, useCap.m2 - sumUse(layers, useCap.use));
     if (area < MIN_SLICE_M2 || room < MIN_SLICE_M2) break;
     if (area > room - SAFETY_M2) {
       rings = shrinkTo(rings, env[k].rings, room);
@@ -267,9 +308,13 @@ function tallPlan(g: Geo, kind: string, p: P): Plan | null {
   const gross = p.unit ?? 0;
   const perFloor = (area: number) => Math.floor((area * (1 - p.core / 100)) / STALL_M2);
   const perBasement = perFloor(baseM2);
-  /** The plan with `b` basement floors. They use floor area, so the floors above get less. */
-  const withBasements = (b: number): Plan | null => {
-    const layers = stack(g, footprint, use, ctx.limitM2 + exemptStallsM2 - b * baseM2);
+  // A scaled-down design: `p.cap` limits the floor area, `p.rooms` the hotel rooms.
+  const limit = Math.min(ctx.limitM2 + exemptStallsM2, p.cap ?? Number.POSITIVE_INFINITY);
+  const useCap = p.rooms ? { use: 'hotel' as const, m2: p.rooms * gross } : undefined;
+  /** The plan with `b` basement floors, and at most `keep` floors above. Basements use floor area. */
+  const withBasements = (b: number, keep = Number.POSITIVE_INFINITY): Plan | null => {
+    const all = stack(g, footprint, use, limit - b * baseM2, useCap);
+    const layers = all.slice(0, keep);
     if (layers.length === 0) return null;
     const gfa = layers.reduce((s, l) => s + l.area, 0);
     const homes =
@@ -285,6 +330,7 @@ function tallPlan(g: Geo, kind: string, p: P): Plan | null {
         officeM2: sumUse(layers, 'office') + (type === 'office' ? sumUse(layers, 'lobby') : 0),
         retailM2: sumUse(layers, 'retail'),
         buildingM2: gfa - sumUse(layers, 'parking'),
+        heightM: layers.at(-1)!.z1,
       });
     const target = Math.max(required, Math.ceil(MARKET_STALLS_PER_UNIT * (homes + rooms)));
     const provided = inBasement
@@ -296,6 +342,7 @@ function tallPlan(g: Geo, kind: string, p: P): Plan | null {
       basement: b,
       basementM2: b * baseM2,
       exemptM2: Math.min(exemptStallsM2, parkingM2),
+      trimmed: all.length - layers.length,
       coreShare: p.core,
       units: type === 'hotel' ? rooms : homes > 0 ? homes : null,
       required,
@@ -312,6 +359,12 @@ function tallPlan(g: Geo, kind: string, p: P): Plan | null {
     plan = next;
     if (next.provided >= next.target) break;
   }
+  // At the basement cap, leave out top floors until the stalls fit.
+  if (plan && plan.basement === MAX_BASEMENTS && plan.provided < plan.target)
+    for (let n = plan.layers.length - 1; n >= 1; n--) {
+      const next = withBasements(MAX_BASEMENTS, n);
+      if (next && next.provided >= next.target) return next;
+    }
   return plan;
 }
 
@@ -396,6 +449,7 @@ function housePlan(g: Geo, kind: string, p: P): Plan | null {
     officeM2: 0,
     retailM2: 0,
     buildingM2: 0,
+    heightM: 0,
   });
   const provided =
     type === 'detached'
@@ -406,6 +460,7 @@ function housePlan(g: Geo, kind: string, p: P): Plan | null {
     basement: 0,
     basementM2: 0,
     exemptM2: 0,
+    trimmed: 0,
     coreShare: null,
     units,
     required,
@@ -452,6 +507,12 @@ function checksOf(g: Geo, plan: Plan, envFail: number[], coreFail: number[]): De
   const foot = Math.max(...areas);
   const open = ctx.plotM2 - foot;
   const top = largest(areas, plan.basement);
+  // The largest of the three open space tests. Planting is a share of it (Plan ข้อ 17(2)).
+  const openNeeded = Math.max(
+    (ctx.osrPct / 100) * counted,
+    (ctx.plotPct / 100) * ctx.plotM2,
+    ctx.residential ? (OPEN_SPACE_LARGEST_FLOOR_PCT.value / 100) * foot : 0,
+  );
   const farNotes = [
     ctx.bonusFar > 0
       ? `Base ${ctx.baseFar} plus a bonus of ${Number(ctx.bonusFar.toFixed(2))} (Plan ข้อ 51-57).`
@@ -486,11 +547,27 @@ function checksOf(g: Geo, plan: Plan, envFail: number[], coreFail: number[]): De
         '%',
         ctx.plotClause,
         false,
+        ctx.type === 'hotel' ? HOTEL_OPEN_SPACE_READING : undefined,
       ),
       top,
     ),
   ];
   if (ctx.residential) out.push(dc(openSpaceLargestFloorCheck(open, foot), top));
+  out.push(
+    dc(
+      check(
+        'pervious',
+        'Planting area on the ground',
+        open,
+        (PERVIOUS_SHARE.value / 100) * openNeeded,
+        'm²',
+        PERVIOUS_SHARE.clause,
+        false,
+        `Assumes all open space on the ground can be planted. Paving, pools and basement decks are not taken off. The limit is ${PERVIOUS_SHARE.value}% of the open space the rules ask for.`,
+      ),
+      top,
+    ),
+  );
   const outside = envFail.length;
   out.push(
     dc(
@@ -524,7 +601,7 @@ function checksOf(g: Geo, plan: Plan, envFail: number[], coreFail: number[]): De
         PARKING_CLAUSE,
         false,
         isTall(ctx.type)
-          ? `Stalls come from ${STALL_M2} m² per stall in podium or basement floors (assumed). A basement counts in FAR. The basement stops at ${MAX_BASEMENTS} floors.`
+          ? `Stalls come from ${STALL_M2} m² per stall in podium or basement floors (assumed). A basement counts in FAR. The basement stops at ${MAX_BASEMENTS} floors.${ctx.type === 'retail' || ctx.type === 'mixed' ? ` ${RETAIL_PARKING_READING}` : ''}`
           : ctx.type === 'detached'
             ? `The house has ${DETACHED_STALLS} carport stalls (assumed).`
             : `One row of stalls, ${ROW_STALL_M.width} m by ${ROW_STALL_M.length} m each, fits across each unit width in the front yard or on the ground floor (assumed). A unit of more than ${ROW_BIG_UNIT_M2} m² needs 1 stall per 120 m².`,
@@ -534,8 +611,8 @@ function checksOf(g: Geo, plan: Plan, envFail: number[], coreFail: number[]): De
   );
   // MR 33 ข้อ 2 applies to a building of 23 m or more, or 10,000 m² or more.
   if (ctx.access && (layers.at(-1)!.z1 >= HIGH_RISE_M.value || gfa >= EXTRA_LARGE_M2.value))
-    out.push(dc(ctx.access));
-  const use = ctx.landUseCheck(gfa);
+    out.push(dc(ctx.access(gfa)));
+  const use = ctx.landUseCheck(gfa, plan.units ?? 0);
   if (use) out.push(dc(use));
   if (plan.coreShare !== null) {
     const v = plan.coreShare;
@@ -616,6 +693,17 @@ const better = (a: Cand, b: Cand): boolean => {
   return a.plan.layers.length < b.plan.layers.length;
 };
 
+/** Floor area and room limits where a use condition stops. A scaled-down design stays within one. */
+function capsOf(g: Geo): P[] {
+  const { type, limitM2 } = g.ctx;
+  const m2 =
+    type === 'office' ? [10000] : type === 'retail' || type === 'mixed' ? [10000, 5000] : [];
+  return [
+    ...(type === 'hotel' ? [{ rooms: HOTEL_ROOM_LIMIT }] : []),
+    ...m2.filter((v) => v < limitM2).map((cap) => ({ cap })),
+  ];
+}
+
 function search(g: Geo, kind: string, specs: PSpec[], build: (p: P) => Plan | null): Cand | null {
   const over = g.ctx.params[kind] ?? {};
   let all: P[] = [{}];
@@ -623,21 +711,40 @@ function search(g: Geo, kind: string, specs: PSpec[], build: (p: P) => Plan | nu
     const vals = over[s.id] !== undefined ? [over[s.id]] : s.grid;
     all = all.flatMap((p) => vals.map((v) => ({ ...p, [s.id]: v })));
   }
-  let best: Cand | null = null;
-  for (const p of all) {
-    const plan = build(p);
-    if (!plan) continue;
-    const checks = checksOf(g, plan, [], []);
-    const cand: Cand = {
-      p,
-      plan,
-      checks,
-      pass: checks.every((c) => c.pass),
-      gfa: plan.layers.reduce((s, l) => s + l.area, 0) + plan.basementM2,
-      usable: plan.layers.filter((l) => l.use !== 'parking').reduce((s, l) => s + l.area, 0),
-    };
-    if (!best || better(cand, best)) best = cand;
-  }
+  const bestOf = (extra: P): Cand | null => {
+    let best: Cand | null = null;
+    for (const grid of all) {
+      const p = { ...grid, ...extra };
+      const plan = build(p);
+      if (!plan) continue;
+      let checks = checksOf(g, plan, [], []);
+      let pass = checks.every((c) => c.pass);
+      // The core is placed only for a design that passes the rest.
+      const coreFail = pass && plan.coreShare !== null ? coreFailOf(g, plan) : [];
+      if (coreFail.length > 0) {
+        checks = checksOf(g, plan, [], coreFail);
+        pass = false;
+      }
+      const cand: Cand = {
+        p,
+        plan,
+        checks,
+        pass,
+        gfa: plan.layers.reduce((s, l) => s + l.area, 0) + plan.basementM2,
+        usable: plan.layers.filter((l) => l.use !== 'parking').reduce((s, l) => s + l.area, 0),
+      };
+      if (!best || better(cand, best)) best = cand;
+    }
+    return best;
+  };
+  let best = bestOf({});
+  // If nothing passes, try smaller designs. Each limit is a use condition that may be the cause.
+  if (!best?.pass)
+    for (const extra of capsOf(g)) {
+      const cand = bestOf(extra);
+      if (cand && (!best || better(cand, best))) best = cand;
+      if (best?.pass) break;
+    }
   return best;
 }
 
@@ -681,11 +788,19 @@ function tallSummary(lead: string, c: Cand): string {
   const { plan } = c;
   const units =
     plan.units === null ? '' : `About ${plan.units} units, assumed ${c.p.unit} m² each.`;
+  const scaled = [
+    c.p.rooms ? `Scaled down to ${c.p.rooms} rooms to stay within the use condition.` : '',
+    c.p.cap ? `Scaled down to ${fmt(c.p.cap)} m² to stay within the use condition.` : '',
+    plan.trimmed > 0
+      ? `The top ${plan.trimmed} floors are left out so that the parking fits in ${MAX_BASEMENTS} basement floors.`
+      : '',
+  ];
   return [
     lead,
     `${plan.layers.length} floors, ${fmt(c.gfa)} m² above ground.`,
     parkingSentence(plan),
     units,
+    ...scaled,
   ]
     .filter(Boolean)
     .join(' ');
@@ -879,7 +994,7 @@ function finish(g: Geo, kind: Kind, c: Cand): Design {
     const k = i - plan.basement;
     if (outsideArea(fl.rings, ctx.env[Math.max(0, k)].rings) > 0.05) envFail.push(i);
     if (plan.coreShare !== null) {
-      fl.core = coreRect(g.f, fl.rings, plan.coreShare);
+      fl.core = coreAt(g, fl.rings, plan.coreShare);
       if (!fl.core) coreFail.push(i);
     }
   });
@@ -927,6 +1042,7 @@ export function buildDesigns(ctx: DesignCtx): Design[] {
     masters: new Map(),
     shapes: new Map(),
     layouts: new Map(),
+    cores: new Map(),
   };
   const designs: Design[] = [];
   for (const kind of isTall(ctx.type) ? tallKinds(ctx.type) : houseKinds(g)) {
@@ -936,7 +1052,6 @@ export function buildDesigns(ctx: DesignCtx): Design[] {
   return designs;
 }
 
-/** The passing design with the most floor area, or the one with the most floor area if none pass. */
 /** Floor area above ground without parking floors. */
 export const usableM2 = (d: Design): number =>
   d.floors.filter((f) => f.z0 >= 0 && f.use !== 'parking').reduce((s, f) => s + f.areaM2, 0);

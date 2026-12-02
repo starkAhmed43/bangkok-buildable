@@ -136,7 +136,7 @@ export default function SiteTab(p: SiteProps) {
           />
           {p.platform && (
             <p className="note">
-              Nearest open rail platform: {p.platform.name ?? 'unnamed'},{' '}
+              The nearest open rail stop is {p.platform.name ?? 'a rail platform'},{' '}
               <Qty value={p.platform.distanceM} unit="m" /> from the plot. The red ring is 500 m
               wide from the platform.
             </p>

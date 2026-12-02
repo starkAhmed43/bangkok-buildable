@@ -1,7 +1,7 @@
 import type { LineString, Point, Polygon } from 'geojson';
 import { describe, expect, it } from 'vitest';
 import type { LngLat } from '../types';
-import { distanceToPlatformM } from './rail';
+import { distanceToPlatformM, platformName } from './rail';
 
 // A 20 m square plot near 13.735 N. 0.0001 degrees of latitude is about 11.06 m.
 const plot: LngLat[] = [
@@ -45,5 +45,34 @@ describe('distanceToPlatformM', () => {
   it('measures to a platform point', () => {
     const point: Point = { type: 'Point', coordinates: [100.56018 + 0.001, 13.7351] };
     expect(distanceToPlatformM(plot, point)).toBeCloseTo(LNG_M, -1);
+  });
+});
+
+describe('platformName', () => {
+  const station = (name: string, x: number): Parameters<typeof platformName>[0] => ({
+    name,
+    kind: 'station',
+    geometry: { type: 'Point', coordinates: [x, 13.735] },
+  });
+  const platform = (name: string | null): Parameters<typeof platformName>[0] => ({
+    name,
+    kind: 'platform',
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [100.56, 13.7349],
+        [100.5605, 13.7349],
+      ],
+    },
+  });
+  it('keeps the name a platform has', () => {
+    expect(platformName(platform('Platform 1'), [station('Siam', 100.56)])).toBe('Platform 1');
+  });
+  it('takes the name of the nearest station for a platform with none', () => {
+    const all = [station('Far', 100.57), station('Near', 100.5602)];
+    expect(platformName(platform(null), all)).toBe('Near');
+  });
+  it('gives null when there is no station', () => {
+    expect(platformName(platform(null), [platform(null)])).toBeNull();
   });
 });

@@ -213,6 +213,9 @@ export default function App() {
     handle.current?.setRing(site?.platform?.geometry ?? null);
   }, [site?.platform]);
   useEffect(() => {
+    handle.current?.hideUnder(plot);
+  }, [plot]);
+  useEffect(() => {
     handle.current?.showConstruction(construction);
   }, [construction]);
 

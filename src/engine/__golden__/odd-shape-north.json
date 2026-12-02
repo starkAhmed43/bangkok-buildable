@@ -9,8 +9,8 @@
   ],
   "exact": {
     "envelopeMode": "low-rise",
-    "maxFloors": 7,
-    "envelopeFloors": 7,
+    "maxFloors": 3,
+    "envelopeFloors": 3,
     "designs": [
       {
         "id": "row",
@@ -41,10 +41,6 @@
       {
         "id": "open-largest-floor",
         "pass": true
-      },
-      {
-        "id": "access",
-        "pass": false
       }
     ],
     "bindingRuleId": "low-rise-limit",
@@ -52,9 +48,9 @@
   },
   "approx": {
     "railDistanceM": 252.3,
-    "maxHeightM": 21,
-    "envelopeAreasM2": [1048.8, 1048.8, 1048.8, 1048.8, 1048.8, 1048.8, 949.8],
-    "designGfaM2": [1871.6, 1871.6],
-    "designFar": [1.16, 1.16]
+    "maxHeightM": 9,
+    "envelopeAreasM2": [1162.8, 1162.8, 1162.8],
+    "designGfaM2": [1944, 1944],
+    "designFar": [1.2, 1.2]
   }
 }

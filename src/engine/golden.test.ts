@@ -24,7 +24,7 @@ beforeAll(() => {
   });
 });
 
-async function snapshot({ plot, buildingType }: SamplePlot) {
+async function snapshot({ plot, buildingType }: SamplePlot, type = buildingType) {
   const { zone, warning } = await lookupZone(plot);
   const frontages: RoadFrontage[] = detectFrontages(plot, await loadRoads(plot));
   const railDistanceM = (await nearestPlatform(plot))?.distanceM ?? null;
@@ -32,7 +32,7 @@ async function snapshot({ plot, buildingType }: SamplePlot) {
     requestId: 1,
     plot,
     zone: zone!,
-    buildingType,
+    buildingType: type,
     frontages,
     railDistanceM,
     bonuses: [],
@@ -105,7 +105,8 @@ describe('golden outputs for the sample plots', () => {
 });
 
 describe('sample plots', () => {
-  const find = (id: string) => snapshot(SAMPLE_PLOTS.find((s) => s.id === id)!);
+  const find = (id: string, type?: SamplePlot['buildingType']) =>
+    snapshot(SAMPLE_PLOTS.find((s) => s.id === id)!, type);
   it('corner plot has two frontages, one on a main road, within 500 m of a platform', async () => {
     const s = (await find('sukhumvit-corner')).golden;
     expect(s.frontages).toHaveLength(2);
@@ -119,5 +120,9 @@ describe('sample plots', () => {
   });
   it('odd plot has one frontage', async () => {
     expect((await find('odd-shape-north')).golden.frontages).toHaveLength(1);
+  });
+  it('odd plot gives a passing design as a condo', async () => {
+    const { golden } = await find('odd-shape-north', 'condo');
+    expect(golden.exact.designs.some((d) => d.pass)).toBe(true);
   });
 });

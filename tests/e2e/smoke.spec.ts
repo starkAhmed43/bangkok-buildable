@@ -156,8 +156,14 @@ test.describe('phone', () => {
     expect(controls.y + controls.height).toBeLessThan(top);
     const attribution = await page.locator('.maplibregl-ctrl-bottom-right').boundingBox();
     if (attribution) expect(attribution.y + attribution.height).toBeLessThanOrEqual(top + 1);
+    await shot(page, 'phone-start');
     await page.getByRole('tabpanel').getByRole('button', { name: SAMPLE_PLOTS[0].name }).click();
     await expect(page.getByRole('tabpanel')).toContainText('Zone', { timeout: 30000 });
+    await shot(page, 'phone-peek');
+    // The first row of a new plot sits below the tabs, not under them.
+    const tabsBottom = (await page.locator('.tabs').boundingBox())!;
+    const draw = (await page.getByRole('button', { name: 'Draw again' }).boundingBox())!;
+    expect(draw.y).toBeGreaterThanOrEqual(tabsBottom.y + tabsBottom.height - 1);
     await handle.click();
     await expect(panel).toHaveAttribute('data-sheet', 'full');
     expect((await panel.boundingBox())!.y).toBeLessThan(top);

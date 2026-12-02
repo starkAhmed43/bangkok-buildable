@@ -78,6 +78,12 @@ export default function Panel({
       text={plot ? 'No result for this plot. See the Site tab.' : text}
     />
   );
+  // A new plot shows its tab from the top, not from where the last content was scrolled.
+  const tabsRoot = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the effect runs when the plot changes
+  useEffect(() => {
+    tabsRoot.current?.querySelector('.tab-body')?.scrollTo({ top: 0 });
+  }, [plot]);
   // Fetch the Designs code once a result exists, so the tab opens without a wait.
   useEffect(() => {
     if (result) loadDesigns();
@@ -93,7 +99,7 @@ export default function Panel({
           {updating && <Spinner label="Updating…" />}
         </header>
         {error && <ErrorBlock message={error} onRetry={onRetry} />}
-        <Tabs.Root defaultValue="site" className="tabs-root">
+        <Tabs.Root defaultValue="site" className="tabs-root" ref={tabsRoot}>
           <Tabs.List className="tabs" aria-label="Panel sections">
             {TABS.map(({ id, label, Icon }) => (
               <Tabs.Trigger key={id} value={id} className="tab">

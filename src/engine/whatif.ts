@@ -25,7 +25,7 @@ const LEAD: Record<Binding, string> = {
   height: 'The height plane takes the most floor area',
   side: 'The distance to the plot lines takes the most floor area',
   clearance: 'The 6 m clearance around a high-rise takes the most floor area',
-  cap: 'The failed access test keeps the building below 23 m and 10,000 m²',
+  cap: 'The access road limits the building size',
   osr: 'The open space ratio takes the most floor area',
   'open-plot': 'The open space rule for the plot takes the most floor area',
   'open-mr55': 'The open space rule for the largest floor takes the most floor area',

@@ -3,7 +3,7 @@ import type { BuildingType, EngineInput, XY } from '../types';
 import { outsideArea, ringsArea } from './clip';
 import { compute } from './compute';
 import { usableM2 } from './designs';
-import { type Frame, layoutRows, rearGap } from './shapes';
+import { coreRect, type Frame, layoutRows, rearGap } from './shapes';
 import { front, input, rectXY, ZONE } from './test-utils';
 
 const TYPES: BuildingType[] = [
@@ -307,7 +307,8 @@ describe('designs', () => {
     expect(d.metrics.footprintM2).toBeLessThan(all);
   });
 
-  it('stops at 4 basement floors and fails parking when they are not enough', () => {
+  it('stops at 4 basement floors and leaves top floors out until the parking fits', () => {
+    // 80 m² gross units are 60 m² net, so each unit needs a stall. 4 basement floors hold too few for the full height.
     const r = compute(
       input({
         frontages: [front(0, 12)],
@@ -318,8 +319,10 @@ describe('designs', () => {
     const d = r.designs.find((x) => x.id === 'podium-tower')!;
     expect(d.floors.filter((f) => f.z1 <= 0)).toHaveLength(4);
     const c = d.checks.find((x) => x.id === 'parking')!;
-    expect(c.pass).toBe(false);
-    expect(c.failFloors).toEqual([0, 1, 2, 3]);
+    expect(c.pass).toBe(true);
+    expect(c.value).toBeGreaterThanOrEqual(c.limit);
+    expect(d.metrics.gfaM2).toBeLessThan(r.maxFloorAreaM2 - 1000);
+    expect(d.summary).toMatch(/floors are left out so that the parking fits in 4 basement floors/);
   });
 
   it('leaves the extra public parking of the station bonus out of FAR, for public buildings only', () => {
@@ -402,20 +405,176 @@ describe('binding card and what-ifs', () => {
     );
     if (road) expect(road.label).toBe('If the road were 10 m wide (now 8 m)');
   });
-  it('leads with the failing checks and offers the road that makes the design pass', () => {
-    const r = compute(input({ buildingType: 'hotel', frontages: [front(0, 8)] }));
-    expect(r.binding?.explanation).toBe(
-      'No design passes. The use condition needs a 12 m road; this one is 8 m.',
-    );
-    expect(r.binding?.ruleId).toBe('use-condition');
-    expect(r.whatIfs[0]).toMatchObject({
-      id: 'road',
-      label: 'If the road were 12 m wide (now 8 m)',
-      passes: true,
-    });
-  });
   it('does not run what-ifs inside what-ifs', () => {
     expect(compute(input({ frontages: [front(0, 8)] }), false).whatIfs).toEqual([]);
+  });
+});
+
+describe('scaled-down designs', () => {
+  const passing = (r: ReturnType<typeof compute>) => r.designs.filter((d) => d.pass);
+  it('scales a hotel on a 6 m road down to 80 rooms, from the room count of the design', () => {
+    const r = compute(input({ buildingType: 'hotel', frontages: [front(0, 6)] }), false);
+    expect(passing(r).length).toBeGreaterThanOrEqual(1);
+    for (const d of passing(r)) {
+      expect(d.metrics.units).toBeLessThanOrEqual(80);
+      expect(d.checks.find((c) => c.id === 'use-condition')).toBeUndefined();
+    }
+    const wide = compute(input({ buildingType: 'hotel', frontages: [front(0, 12)] }), false);
+    const rooms = (x: typeof r) => Math.max(...passing(x).map((d) => d.metrics.units ?? 0));
+    expect(rooms(wide)).toBeGreaterThan(80);
+    const use = passing(wide)[0].checks.find((c) => c.id === 'use-condition')!;
+    expect(use.note).toContain('40 m² gross per room');
+  });
+  it('scales an office on a 10 m road down to 10,000 m²', () => {
+    const r = compute(input({ buildingType: 'office', frontages: [front(0, 10)] }), false);
+    expect(passing(r).length).toBeGreaterThanOrEqual(1);
+    for (const d of passing(r)) {
+      expect(d.metrics.gfaM2).toBeLessThanOrEqual(10000);
+      expect(d.summary).toContain('Scaled down to 10,000 m²');
+    }
+  });
+  it('lets 20 x 40 retail on a 12 m road pass with fewer floors', () => {
+    const r = compute(
+      input({ plotXY: rectXY(20, 40), buildingType: 'retail', frontages: [front(0, 12)] }),
+      false,
+    );
+    expect(passing(r).length).toBeGreaterThanOrEqual(1);
+    for (const d of passing(r)) {
+      expect(d.metrics.floors).toBeLessThan(r.envelope.length);
+      expect(d.checks.find((c) => c.id === 'parking')?.pass).toBe(true);
+    }
+  });
+});
+
+describe('house types', () => {
+  const best = (r: ReturnType<typeof compute>) =>
+    Math.max(...r.designs.map((d) => d.metrics.gfaM2));
+  it('skip the high-rise variant and the access check', () => {
+    for (const type of ['detached', 'townhouse', 'shophouse'] as const) {
+      const r = compute(
+        input({ plotXY: rectXY(60, 80), buildingType: type, frontages: [front(0, 12)] }),
+        false,
+      );
+      expect(r.envelopeMode).toBe('low-rise');
+      expect(r.checks.find((c) => c.id === 'access')).toBeUndefined();
+      expect(r.rules.find((x) => x.id === 'clearance')?.applies).toBe(false);
+      expect(r.designs.every((d) => !d.checks.some((c) => c.id === 'access'))).toBe(true);
+    }
+  });
+  it('give a detached house on a 12 m road at least as much as on a 6 m road', () => {
+    const run = (roadM: number) =>
+      compute(
+        input({ plotXY: rectXY(20, 40), buildingType: 'detached', frontages: [front(0, roadM)] }),
+        false,
+      );
+    expect(best(run(12))).toBeGreaterThanOrEqual(best(run(6)));
+    expect(best(run(12))).toBeGreaterThan(0);
+  });
+  it('let a shophouse on a 60 x 80 plot reach its 4-floor cap', () => {
+    const r = compute(
+      input({ plotXY: rectXY(60, 80), buildingType: 'shophouse', frontages: [front(0, 12)] }),
+      false,
+    );
+    expect(r.designs.some((d) => d.pass && d.metrics.floors === 4)).toBe(true);
+    expect(r.maxFloors).toBe(4);
+  });
+});
+
+describe('core placement in the search', () => {
+  const L40: XY[] = [
+    [-20, -20],
+    [20, -20],
+    [20, 0],
+    [0, 0],
+    [0, 20],
+    [-20, 20],
+  ];
+  // Six vertices, one concave corner, about 1,700 m².
+  const CONCAVE: XY[] = [
+    [-25, -20],
+    [25, -20],
+    [25, 0],
+    [0, 0],
+    [0, 28],
+    [-25, 28],
+  ];
+  it.each([
+    ['L-shape, 12 m road', L40, 12],
+    ['concave plot, 6 m road', CONCAVE, 6],
+  ] as const)('gives a passing condo design on an %s', (_name, plotXY, roadM) => {
+    const r = compute(input({ plotXY: [...plotXY], frontages: [front(0, roadM)] }), false);
+    const ok = r.designs.filter((d) => d.pass);
+    expect(ok.length).toBeGreaterThanOrEqual(1);
+    for (const d of ok) {
+      expect(d.checks.find((c) => c.id === 'core')?.pass).toBe(true);
+      expect(d.floors.every((f) => f.core !== null)).toBe(true);
+    }
+  });
+  it('finds a core along a wing of a turned floor', () => {
+    // An L with 6 m wings turned by 30 degrees. No core that follows the plan axes fits in a wing.
+    const t = (x: number, y: number): XY => [
+      x * Math.cos(Math.PI / 6) - y * Math.sin(Math.PI / 6),
+      x * Math.sin(Math.PI / 6) + y * Math.cos(Math.PI / 6),
+    ];
+    const ring = [t(0, 0), t(30, 0), t(30, 6), t(6, 6), t(6, 30), t(0, 30)];
+    const core = coreRect({ u: [1, 0], n: [0, 1] }, [ring], 15);
+    expect(core).not.toBeNull();
+    expect(ringsArea([core!]) / ringsArea([ring])).toBeCloseTo(0.15, 2);
+    expect(outsideArea([core!], [ring])).toBeLessThan(0.05);
+  });
+});
+
+describe('planting area, Plan ข้อ 17(2)', () => {
+  it('adds a pervious check to every design, at 50% of the open space the rules ask for', () => {
+    const r = compute(input({ frontages: [front(0, 12)] }), false);
+    for (const d of r.designs) {
+      const c = d.checks.find((x) => x.id === 'pervious')!;
+      expect(c.pass).toBe(true);
+      expect(c.limit).toBeGreaterThan(0);
+      expect(c.value).toBeGreaterThanOrEqual(c.limit);
+      expect(c.note).toContain('can be planted');
+    }
+    expect(r.rules.find((x) => x.id === 'pervious')?.quoteTh).toContain('ร้อยละห้าสิบ');
+  });
+});
+
+describe('binding when the design uses the full FAR', () => {
+  it('names FAR, not a geometric rule, when the best design has all the floor area FAR allows', () => {
+    // 2,000 m² plot, 12 m road: the podium and tower design reaches the 16,000 m² limit with its basement counted.
+    const r = compute(input({ frontages: [front(0, 12)] }), false);
+    const best = r.designs.find((d) => d.id === 'podium-tower')!;
+    expect(best.checks.find((c) => c.id === 'far')!.margin * r.plotAreaM2 <= 1).toBe(true);
+    expect(r.rules.find((x) => x.binding)?.id).toBe('far');
+    expect(r.binding?.explanation).toMatch(/^The floor area ratio is the limit/);
+  });
+});
+
+describe('assumed readings', () => {
+  it('label the hotel open space and the retail parking', () => {
+    const hotel = compute(input({ buildingType: 'hotel', frontages: [front(0, 12)] }), false);
+    expect(hotel.designs[0].checks.find((c) => c.id === 'open-plot')?.note).toContain(
+      'Assumed reading',
+    );
+    expect(hotel.rules.find((x) => x.id === 'open-mr33')?.value).toContain('Assumed reading');
+    const retail = compute(input({ buildingType: 'retail', frontages: [front(0, 12)] }), false);
+    expect(retail.designs[0].checks.find((c) => c.id === 'parking')?.note).toContain('84(18)');
+    expect(retail.rules.find((x) => x.id === 'parking')?.value).toContain('84(5)');
+    const condo = compute(input({ frontages: [front(0, 12)] }), false);
+    expect(condo.designs[0].checks.find((c) => c.id === 'open-plot')?.note).toBeUndefined();
+  });
+});
+
+describe('quotes for another zone', () => {
+  it('shows the ย.10 numbers only in ย.10', () => {
+    const rows = (zone: typeof ZONE) =>
+      compute(input({ zone, frontages: [front(0, 12)] }), false).rules;
+    const here = rows(ZONE).find((r) => r.id === 'far')!;
+    expect(here.quoteEn).toContain('8 : 1');
+    const other = rows({ ...ZONE, zone: 'ย.7', far: 7, osrPct: 5 });
+    expect(other.find((r) => r.id === 'far')?.quoteEn).not.toContain('8 : 1');
+    expect(other.find((r) => r.id === 'far')?.quoteEn).toContain('ย.7 limit: 7 : 1');
+    expect(other.find((r) => r.id === 'osr')?.quoteEn).toContain('5%');
+    expect(other.find((r) => r.id === 'far')?.quoteTh).toBe(here.quoteTh);
   });
 });
 

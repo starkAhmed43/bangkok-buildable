@@ -26,6 +26,13 @@ export const QUOTES = {
     th: '(๒) มีอัตราส่วนของที่ว่างต่อพื้นที่อาคารรวมไม่น้อยกว่าร้อยละสี่',
     en: 'Open space is at least 4% of total floor area.',
   },
+  pervious: {
+    title: 'Planting area (pervious)',
+    titleTh: 'พื้นที่น้ำซึมผ่านได้เพื่อปลูกต้นไม้',
+    clause: 'Plan ข้อ 17(2)',
+    th: '… และให้มีพื้นที่น้ำซึมผ่านได้เพื่อปลูกต้นไม้ไม่น้อยกว่าร้อยละห้าสิบของพื้นที่ว่าง',
+    en: 'The pervious area for planting is at least 50% of the open space.',
+  },
   openMr33: {
     title: 'Open space, share of plot (MR 33)',
     titleTh: 'ที่ว่าง ร้อยละของพื้นที่ดิน',
@@ -60,6 +67,13 @@ export const QUOTES = {
     clause: 'MR 55 ข้อ 33',
     th: 'อาคารอยู่อาศัย และอาคารอยู่อาศัยรวม ต้องมีที่ว่างไม่น้อยกว่า 30 ใน 100 ส่วนของพื้นที่ชั้นใดชั้นหนึ่งที่มากที่สุดของอาคาร … ไม่น้อยกว่า 10 ใน 100 ส่วน ของพื้นที่ชั้นใดชั้นหนึ่งที่มากที่สุด',
     en: 'A home or a multi-unit residential building needs open space of at least 30 parts in 100 of its largest floor. Another building needs 10 parts in 100. The 10% plot rule always meets that.',
+  },
+  parking: {
+    title: 'Parking',
+    titleTh: 'ที่จอดรถ',
+    clause: 'BMA bylaw 2544 ข้อ 84',
+    th: 'อาคารหรือส่วนหนึ่งส่วนใดของอาคารหลังเดียว หรือหลายหลังที่เป็นอาคารประเภทที่ต้องมีที่จอดรถ ... ต้องจัดให้มีที่จอดรถตามจำนวนที่กำหนดของแต่ละประเภท',
+    en: 'Each building type must provide the stall count set for its use.',
   },
   setbackNarrow: {
     title: 'Road setback, road under 6 m',

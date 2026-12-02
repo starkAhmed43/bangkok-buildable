@@ -10,7 +10,13 @@ export interface Platform {
   distanceM: number;
 }
 
-let platforms: Promise<{ name: string | null; geometry: PlatformGeometry }[]> | undefined;
+interface Item {
+  name: string | null;
+  kind: string;
+  geometry: PlatformGeometry;
+}
+
+let platforms: Promise<Item[]> | undefined;
 
 function loadPlatforms() {
   platforms ??= (async () => {
@@ -22,6 +28,7 @@ function loadPlatforms() {
       .filter((f: Feature) => f.properties?.status === 'operating')
       .map((f) => ({
         name: (f.properties?.nameEn ?? f.properties?.name ?? null) as string | null,
+        kind: f.properties?.kind as string,
         geometry: f.geometry as PlatformGeometry,
       }));
   })().catch((e) => {
@@ -53,12 +60,38 @@ export function distanceToPlatformM(plot: LngLat[], g: PlatformGeometry): number
   return Math.min(...toPlot, ...toPlatform);
 }
 
+/** The name of a platform. Most platforms have none, so they take the name of the nearest station. */
+export function platformName(platform: Item, all: Item[]): string | null {
+  if (platform.name) return platform.name;
+  const g = platform.geometry;
+  const units = { units: 'meters' } as const;
+  const gap = (s: Point) =>
+    g.type === 'Point'
+      ? turf.distance(s, g, units)
+      : g.type === 'Polygon' && turf.booleanPointInPolygon(s, g)
+        ? 0
+        : turf.pointToLineDistance(s, turf.lineString(vertices(g)), units);
+  const stations = all.filter((i) => i.kind === 'station' && i.name);
+  const nearest = stations.reduce<{ name: string; d: number } | null>((best, s) => {
+    const d = gap(s.geometry as Point);
+    return !best || d < best.d ? { name: s.name!, d } : best;
+  }, null);
+  return nearest?.name ?? null;
+}
+
 /** The open platform nearest to the plot, or null when there is none. */
 export async function nearestPlatform(plot: LngLat[]): Promise<Platform | null> {
-  let best: Platform | null = null;
-  for (const p of await loadPlatforms()) {
-    const distanceM = distanceToPlatformM(plot, p.geometry);
-    if (!best || distanceM < best.distanceM) best = { ...p, distanceM };
+  const all = await loadPlatforms();
+  let best: { item: Item; distanceM: number } | null = null;
+  for (const item of all) {
+    const distanceM = distanceToPlatformM(plot, item.geometry);
+    if (!best || distanceM < best.distanceM) best = { item, distanceM };
   }
-  return best;
+  return (
+    best && {
+      name: platformName(best.item, all),
+      geometry: best.item.geometry,
+      distanceM: best.distanceM,
+    }
+  );
 }

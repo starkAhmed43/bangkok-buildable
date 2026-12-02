@@ -4,6 +4,8 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { type MutableRefObject, useEffect, useRef } from 'react';
 import { getBuildings, loadView, onBuildings } from '../data/cells';
 import type { PlotDraw } from '../map/draw';
+import { cameraFor, FRAME_PITCH, MAX_FRAME_ZOOM } from '../map/frame';
+import { withoutOverlap } from '../map/overlap';
 import type { LngLat } from '../types';
 import { PANEL_W, PHONE_MAX_W, SHEET_PEEK } from './tokens';
 
@@ -15,8 +17,9 @@ export const START_CENTER: [number, number] = [100.56, 13.735];
 
 export interface MapHandle extends PlotDraw {
   /**
-   * Fit the plot in the free part of the map, clear of the panel or sheet.
-   * A bearing tilts the view to 55 degrees and turns it. Null keeps the map flat and north up.
+   * Show the plot in the free part of the map, clear of the panel or sheet.
+   * A bearing tilts the view and turns it, with the plot at about a third of the free width.
+   * Null fits the plot, flat and north up.
    */
   frame(ring: LngLat[], bearing: number | null): void;
   /** Add the three.js layer below the drawing layers. Does nothing if it is there. */
@@ -27,6 +30,8 @@ export interface MapHandle extends PlotDraw {
   setRing(platform: Point | LineString | Polygon | null): void;
   /** Show rail lines under construction. */
   showConstruction(on: boolean): void;
+  /** Hide the map buildings that overlap the plot. Null shows them all. */
+  hideUnder(ring: LngLat[] | null): void;
   /** Show or hide the flat map buildings. The shadow view draws its own. */
   showContext(on: boolean): void;
 }
@@ -35,6 +40,8 @@ const ZONE_COLOR = '#b5651d';
 const RAIL_COLOR = '#c0392b';
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 const RING_M = 500;
+/** Share of the free map width that the plot takes in the tilted view. */
+const PLOT_SHARE = { desktop: 0.3, phone: 0.6 };
 
 interface Props {
   onPlot: (ring: LngLat[] | null) => void;
@@ -87,7 +94,14 @@ export default function MapView({ onPlot, handle }: Props) {
         },
       });
       const source = map.getSource('context') as maplibregl.GeoJSONSource;
-      unsubscribe = onBuildings(() => source.setData(getBuildings()));
+      // Buildings that overlap the plot stay out of the layer. Turf loads when a plot exists.
+      let under: LngLat[] | null = null;
+      let turf: typeof import('@turf/turf') | null = null;
+      const showBuildings = () =>
+        source.setData(
+          under && turf ? withoutOverlap(getBuildings(), under, turf) : getBuildings(),
+        );
+      unsubscribe = onBuildings(showBuildings);
       let timer: ReturnType<typeof setTimeout>;
       const loadSeen = () => {
         clearTimeout(timer);
@@ -167,6 +181,11 @@ export default function MapView({ onPlot, handle }: Props) {
       handle.current = {
         ...draw,
         add3d,
+        hideUnder: async (ring) => {
+          under = ring;
+          if (ring) turf ??= await import('@turf/turf');
+          showBuildings();
+        },
         frame: (ring, bearing) => {
           const lngs = ring.map((p) => p[0]);
           const lats = ring.map((p) => p[1]);
@@ -175,6 +194,17 @@ export default function MapView({ onPlot, handle }: Props) {
           const padding = phone
             ? { top: 72, left: edge, right: edge, bottom: window.innerHeight * SHEET_PEEK + edge }
             : { top: 72, left: 72, bottom: edge, right: PANEL_W + edge };
+          if (bearing !== null) {
+            const free = window.innerWidth - padding.left - padding.right;
+            const { center, zoom } = cameraFor(
+              ring,
+              free,
+              phone ? PLOT_SHARE.phone : PLOT_SHARE.desktop,
+              bearing,
+            );
+            map.easeTo({ center, zoom, pitch: FRAME_PITCH, bearing, padding, duration: 900 });
+            return;
+          }
           map.fitBounds(
             [
               [Math.min(...lngs), Math.min(...lats)],
@@ -182,10 +212,10 @@ export default function MapView({ onPlot, handle }: Props) {
             ],
             {
               padding,
-              maxZoom: 18.5,
+              maxZoom: MAX_FRAME_ZOOM,
               duration: 900,
-              pitch: bearing === null ? 0 : 55,
-              bearing: bearing ?? 0,
+              pitch: 0,
+              bearing: 0,
             },
           );
         },
