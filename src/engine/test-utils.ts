@@ -39,6 +39,8 @@ export const input = (over: Partial<EngineInput> & { plotXY?: XY[] } = {}): Engi
     buildingType: 'condo',
     frontages: [],
     railDistanceM: null,
+    bonuses: [],
+    designParams: {},
     ...rest,
   };
 };

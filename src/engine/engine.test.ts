@@ -152,7 +152,9 @@ describe('compute edge cases', () => {
       pass: false,
       note: 'This zone allows no private building under the plan.',
     });
-    expect(JSON.stringify(r)).not.toMatch(/NaN|null/);
+    // `binding` is null by contract when there is no design.
+    expect(r.binding).toBeNull();
+    expect(JSON.stringify({ ...r, binding: undefined })).not.toMatch(/NaN|null/);
   });
   it('returns mode none when the setbacks leave no floor', () => {
     // 10 x 10 plot, 2 m road: strip 6 - 2/2 = 5 m. Floor = (10 - 2 - 2) x (10 - 5 - 2) = 6 x 3 = 18 < 20
@@ -208,6 +210,8 @@ describe('engine client', () => {
       buildingType: 'condo' as const,
       frontages: [],
       railDistanceM: null,
+      bonuses: [],
+      designParams: {},
     };
     const first = runEngine(req);
     const second = runEngine(req);

@@ -1,12 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
-import { loadRoads } from './data/cells';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getBuildings, loadAround, loadRoads, onBuildings } from './data/cells';
 import { nearestPlatform, type Platform } from './data/rail';
 import { lookupZone } from './data/zones';
 import { runEngine } from './engine/client';
 import { applyEdits, deriveEdits, type Edits } from './engine/edits';
 import { detectFrontages } from './engine/frontage';
+import { buildContextMeshes } from './map/context3d';
+import { showDesign } from './map/designMesh';
 import { PLANE_KINDS, type PlaneKind, showEnvelope } from './map/envelopeMesh';
-import type { BuildingType, EngineResult, LngLat, RoadFrontage, ZoneInfo } from './types';
+import { bangkokAt, sunPosition } from './map/sun';
+import { threeLayer } from './map/threeLayer';
+import { FAR_CAP } from './rules/y10';
+import type { BuildingType, EngineResult, LngLat, RoadFrontage, WhatIf, ZoneInfo } from './types';
 import MapView, { type MapHandle } from './ui/MapView';
 import Panel from './ui/Panel';
 
@@ -19,6 +24,7 @@ interface Site {
   railNote?: string;
 }
 
+const SHADOW_RADIUS_M = 400;
 const RAIL_FAILED = 'The rail data did not load, so the rail distance is unknown.';
 
 export default function App() {
@@ -34,6 +40,22 @@ export default function App() {
   const tilted = useRef(false);
   const [kinds, setKinds] = useState<ReadonlySet<PlaneKind>>(new Set(PLANE_KINDS));
   const [construction, setConstruction] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [designParams, setDesignParams] = useState<Record<string, Record<string, number>>>({});
+  const [bonuses, setBonuses] = useState<Record<string, number>>({});
+  const [failing, setFailing] = useState<ReadonlySet<number>>(new Set());
+  const [picked, setPicked] = useState<number | null>(null);
+  const [shadowsOn, setShadowsOn] = useState(false);
+  const [sunDate, setSunDate] = useState(() => bangkokAt(new Date(), 15));
+  const changePlot = useCallback((ring: LngLat[] | null) => {
+    setPlot(ring);
+    setDesignParams({});
+  }, []);
+  const changeType = (type: BuildingType) => {
+    setBuildingType(type);
+    setDesignParams({});
+  };
+  const onFailing = useCallback((floors: number[]) => setFailing(new Set(floors)), []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt reruns the lookup after an error
   useEffect(() => {
@@ -81,6 +103,10 @@ export default function App() {
       buildingType,
       frontages: site.frontages,
       railDistanceM: site.platform?.distanceM ?? null,
+      bonuses: Object.entries(bonuses)
+        .filter(([, amount]) => amount > 0)
+        .map(([id, amount]) => ({ id, amount })),
+      designParams,
     })
       .then((next) => {
         if (!current || !next) return;
@@ -94,11 +120,67 @@ export default function App() {
     return () => {
       current = false;
     };
-  }, [plot, site, buildingType]);
+  }, [plot, site, buildingType, bonuses, designParams]);
 
+  const design = result?.designs.find((d) => d.id === selected) ?? result?.designs[0] ?? null;
   useEffect(() => {
-    showEnvelope(result, kinds);
-  }, [result, kinds]);
+    showEnvelope(result, kinds, design !== null);
+  }, [result, kinds, design]);
+  useEffect(() => {
+    showDesign(design, failing, picked);
+  }, [design, failing, picked]);
+  const floorsKey = design ? `${design.id}:${design.floors.length}` : '';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new floor list makes the old pick meaningless
+  useEffect(() => setPicked(null), [floorsKey]);
+  const origin = result?.origin;
+  useEffect(() => {
+    handle.current?.showContext(!shadowsOn);
+    threeLayer.setShadows(shadowsOn);
+    if (!shadowsOn || !plot || !origin) {
+      threeLayer.setGroup('context', []);
+      return;
+    }
+    const build = () =>
+      threeLayer.setGroup(
+        'context',
+        buildContextMeshes(getBuildings().features, origin, SHADOW_RADIUS_M, plot),
+      );
+    // Load the cells first, so shadows from buildings up to 400 m away are in place.
+    let current = true;
+    const unsubscribe = onBuildings(build);
+    loadAround(plot, SHADOW_RADIUS_M)
+      .catch(() => undefined)
+      .then(() => current && build());
+    return () => {
+      current = false;
+      unsubscribe();
+    };
+  }, [shadowsOn, plot, origin]);
+  const lng = plot ? plot.reduce((s, p) => s + p[0], 0) / plot.length : undefined;
+  const lat = plot ? plot.reduce((s, p) => s + p[1], 0) / plot.length : undefined;
+  useEffect(() => {
+    if (!shadowsOn || lat === undefined || lng === undefined) return;
+    const { azimuthRad, altitudeRad } = sunPosition(sunDate, lat, lng);
+    threeLayer.setSun(azimuthRad, altitudeRad);
+  }, [shadowsOn, sunDate, lat, lng]);
+  useEffect(() => {
+    if (!plot) {
+      setBonuses({});
+      setSelected(null);
+    }
+  }, [plot]);
+
+  const applyWhatIf = ({ apply }: WhatIf) => {
+    if (apply.frontages && plot && site) {
+      edits.current = deriveEdits(plot, site.detected, apply.frontages);
+      setSite({ ...site, frontages: apply.frontages });
+    }
+    if (apply.bonuses)
+      setBonuses((b) => ({
+        ...b,
+        ...Object.fromEntries(apply.bonuses!.map((x) => [x.id, x.amount])),
+      }));
+  };
   useEffect(() => {
     if (result && !tilted.current) {
       tilted.current = true;
@@ -114,11 +196,11 @@ export default function App() {
 
   return (
     <div className="app">
-      <MapView onPlot={setPlot} handle={handle} />
+      <MapView onPlot={changePlot} handle={handle} />
       <Panel
         plot={plot}
         buildingType={buildingType}
-        onBuildingType={setBuildingType}
+        onBuildingType={changeType}
         zone={site?.zone ?? null}
         warning={site?.warning}
         frontages={site?.frontages ?? []}
@@ -139,6 +221,31 @@ export default function App() {
         onKinds={setKinds}
         result={result}
         error={error}
+        shadows={{
+          on: shadowsOn,
+          onChange: setShadowsOn,
+          date: sunDate,
+          onDate: setSunDate,
+          lat,
+          lng,
+        }}
+        designs={{
+          result,
+          farLimit: Math.min((site?.zone?.far ?? 0) + (result?.bonusFar ?? 0), FAR_CAP.value),
+          selected: design?.id ?? null,
+          onSelect: (id) => {
+            setSelected(id);
+            setPicked(null);
+          },
+          onParam: (id, param, value) =>
+            setDesignParams((p) => ({ ...p, [id]: { ...p[id], [param]: value } })),
+          onApply: applyWhatIf,
+          bonuses,
+          onBonus: (id, amount) => setBonuses((b) => ({ ...b, [id]: amount })),
+          onFailing,
+          picked,
+          onPick: setPicked,
+        }}
         onDraw={() => handle.current?.start()}
         onClear={() => handle.current?.clear()}
         onRetry={() => setAttempt((n) => n + 1)}

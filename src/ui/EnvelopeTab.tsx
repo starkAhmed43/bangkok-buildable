@@ -1,5 +1,7 @@
 import { PLANE_KINDS, PLANE_STYLE, type PlaneKind } from '../map/envelopeMesh';
 import type { EngineResult, XY, ZoneInfo } from '../types';
+import { num } from './format';
+import { ShadowControls, type ShadowProps } from './ShadowControls';
 
 const MODE_TEXT = {
   'high-rise':
@@ -16,16 +18,15 @@ const ringArea = (ring: XY[]) =>
     return s + (x * y2 - x2 * y) / 2;
   }, 0);
 
-const num = (n: number, digits = 0) => n.toLocaleString('en-US', { maximumFractionDigits: digits });
-
 interface Props {
   result: EngineResult | null;
   zone: ZoneInfo | null;
   kinds: ReadonlySet<PlaneKind>;
   onKinds: (next: ReadonlySet<PlaneKind>) => void;
+  shadows: ShadowProps;
 }
 
-export default function EnvelopeTab({ result, zone, kinds, onKinds }: Props) {
+export default function EnvelopeTab({ result, zone, kinds, onKinds, shadows }: Props) {
   if (!result) return <p>Draw a plot to see the space the building may fill.</p>;
   const toggle = (k: PlaneKind) => {
     const next = new Set(kinds);
@@ -50,6 +51,8 @@ export default function EnvelopeTab({ result, zone, kinds, onKinds }: Props) {
           </li>
         ))}
       </ul>
+      <h3>Sun and shadows</h3>
+      <ShadowControls {...shadows} />
       {result.envelope.length > 0 && (
         <>
           <h3>Floors</h3>

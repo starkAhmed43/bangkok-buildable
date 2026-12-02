@@ -39,6 +39,8 @@ export interface EngineInput {
   buildingType: BuildingType;
   frontages: RoadFrontage[];
   railDistanceM: number | null;
+  bonuses: { id: string; amount: number }[];
+  designParams: Record<string, Record<string, number>>; // designId -> paramId -> value
 }
 export interface Check {
   id: string;
@@ -71,6 +73,76 @@ export interface EngineResult {
   rules: RuleRow[];
   planes: RulePlane[];
   envelopeMode: 'high-rise' | 'low-rise' | 'none';
+  designs: Design[];
+  bonusOptions: BonusOption[];
+  bonusFar: number;
+  whatIfs: WhatIf[];
+  binding: { ruleId: string; title: string; explanation: string } | null;
+}
+export type FloorUse = 'residential' | 'hotel' | 'office' | 'retail' | 'parking' | 'lobby';
+export interface DesignFloor {
+  z0: number;
+  z1: number;
+  rings: XY[][];
+  use: FloorUse;
+  areaM2: number;
+  core: XY[] | null;
+}
+export interface DesignParam {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  unit: string;
+}
+export interface DesignCheck extends Check {
+  failFloors: number[]; // indexes into Design.floors where it fails; [] if pass or not floor-specific
+}
+export interface Design {
+  id: string;
+  kind: string;
+  name: string;
+  summary: string;
+  params: DesignParam[];
+  floors: DesignFloor[];
+  metrics: {
+    gfaM2: number;
+    far: number;
+    heightM: number;
+    floors: number;
+    footprintM2: number;
+    openSpaceM2: number;
+    units: number | null;
+    parkingRequired: number;
+    parkingProvided: number;
+  };
+  checks: DesignCheck[];
+  pass: boolean;
+  bindingCheckId: string | null;
+}
+export interface BonusOption {
+  id: string;
+  title: string;
+  titleTh: string;
+  clause: string;
+  inputLabel: string;
+  unit: string;
+  available: boolean;
+  reason?: string;
+  note?: string;
+}
+export interface WhatIf {
+  id: string;
+  label: string;
+  gainM2: number;
+  /** The best design fails now and passes with this change. */
+  passes: boolean;
+  apply: {
+    frontages?: RoadFrontage[];
+    bonuses?: { id: string; amount: number }[];
+  };
 }
 export interface RuleRow {
   id: string;

@@ -58,23 +58,55 @@ function loadCell(key: string): Promise<Cell> {
   return load;
 }
 
-/** Load the cells that touch `box`, the ones nearest its centre first, at most `max`. */
-async function loadCells(box: Box, max = 9): Promise<Cell[]> {
-  const cx = (box[0] + box[2]) / 2;
-  const cy = (box[1] + box[3]) / 2;
-  const near = (await loadIndex())
-    .filter(({ bbox: b }) => b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1])
-    .map((c) => ({
-      ...c,
-      d: Math.hypot((c.bbox[0] + c.bbox[2]) / 2 - cx, (c.bbox[1] + c.bbox[3]) / 2 - cy),
-    }))
-    .sort((a, b) => a.d - b.d)
-    .slice(0, max);
-  return Promise.all(near.map((c) => loadCell(c.k)));
+/** Box of `m` metres around a point. */
+export function boxAround([lng, lat]: LngLat, m: number): Box {
+  const dLat = m / 110574;
+  const dLng = m / (111320 * Math.cos((lat * Math.PI) / 180));
+  return [lng - dLng, lat - dLat, lng + dLng, lat + dLat];
 }
 
-/** Load the cells in the map view. Used to show context buildings before a plot exists. */
-export const loadView = (box: Box) => loadCells(box, 4).then(() => undefined);
+const plotBox = (plot: LngLat[], m: number): Box => {
+  const xs = plot.map((p) => p[0]);
+  const ys = plot.map((p) => p[1]);
+  const [, , e, n] = boxAround(plot[0], m);
+  const [dLng, dLat] = [e - plot[0][0], n - plot[0][1]];
+  return [
+    Math.min(...xs) - dLng,
+    Math.min(...ys) - dLat,
+    Math.max(...xs) + dLng,
+    Math.max(...ys) + dLat,
+  ];
+};
+
+/**
+ * The cells that touch `box`, at most `max`. The cell that holds the box centre comes first, then
+ * the nearest centres. Equal distances go by key, so the choice is the same on every call.
+ */
+export function nearestCells(cells: { k: string; bbox: Box }[], box: Box, max = 9) {
+  const cx = (box[0] + box[2]) / 2;
+  const cy = (box[1] + box[3]) / 2;
+  const gap = (lo: number, hi: number, v: number) => Math.max(lo - v, 0, v - hi);
+  return cells
+    .filter(({ bbox: b }) => b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1])
+    .map((c) => ({
+      c,
+      edge: Math.hypot(gap(c.bbox[0], c.bbox[2], cx), gap(c.bbox[1], c.bbox[3], cy)),
+      mid: Math.hypot((c.bbox[0] + c.bbox[2]) / 2 - cx, (c.bbox[1] + c.bbox[3]) / 2 - cy),
+    }))
+    .sort((a, b) => a.edge - b.edge || a.mid - b.mid || a.c.k.localeCompare(b.c.k))
+    .slice(0, max)
+    .map((x) => x.c);
+}
+
+const loadCells = async (box: Box): Promise<Cell[]> =>
+  Promise.all(nearestCells(await loadIndex(), box).map((c) => loadCell(c.k)));
+
+/** Load the cells within 300 m of the map centre. Shows context buildings before a plot exists. */
+export const loadView = (centre: LngLat) => loadCells(boxAround(centre, 300)).then(() => undefined);
+
+/** Load the cells within `m` metres of the plot. */
+export const loadAround = (plot: LngLat[], m: number) =>
+  loadCells(plotBox(plot, m)).then(() => undefined);
 
 export const getBuildings = (): FeatureCollection => ({
   type: 'FeatureCollection',
@@ -112,16 +144,7 @@ function segmentHitsBox([x0, y0]: LngLat, [x1, y1]: LngLat, box: Box): boolean {
 
 /** Load the cells within 200 m of the plot and return their roads. */
 export async function loadRoads(plot: LngLat[]): Promise<RoadLine[]> {
-  const xs = plot.map((p) => p[0]);
-  const ys = plot.map((p) => p[1]);
-  const dLat = 200 / 110574;
-  const dLng = 200 / (111320 * Math.cos((ys[0] * Math.PI) / 180));
-  const box: Box = [
-    Math.min(...xs) - dLng,
-    Math.min(...ys) - dLat,
-    Math.max(...xs) + dLng,
-    Math.max(...ys) + dLat,
-  ];
+  const box = plotBox(plot, 200);
   const roads = new Map<number, RoadLine>();
   for (const cell of await loadCells(box)) {
     for (const { properties: p, geometry } of cell.r.features) {

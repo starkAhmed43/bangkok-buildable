@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { EngineResult, RulePlane } from '../types';
+import { shapesOf, solid } from './shape';
 import { threeLayer } from './threeLayer';
 
 export type PlaneKind = RulePlane['kind'];
@@ -18,6 +19,18 @@ const FILL = new THREE.MeshStandardMaterial({
   side: THREE.DoubleSide,
 });
 const LINE = new THREE.LineBasicMaterial({ color: 0x1d4f80 });
+const FAINT_FILL = new THREE.MeshBasicMaterial({
+  color: 0x3b8ed0,
+  transparent: true,
+  opacity: 0.04,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
+const FAINT_LINE = new THREE.LineBasicMaterial({
+  color: 0x1d4f80,
+  transparent: true,
+  opacity: 0.3,
+});
 const PLANE_FILL = Object.fromEntries(
   PLANE_KINDS.map((k) => [
     k,
@@ -60,19 +73,24 @@ function planeGeometry(points: [number, number, number][]) {
   return geometry;
 }
 
-/** Show the envelope slices and the rule planes of the kinds in `kinds`. Null removes them. */
-export function showEnvelope(result: EngineResult | null, kinds: ReadonlySet<PlaneKind>) {
+/**
+ * Show the envelope slices and the rule planes of the kinds in `kinds`. Null removes them.
+ * With `faint`, the envelope is a pale outline so a design can show inside it.
+ */
+export function showEnvelope(
+  result: EngineResult | null,
+  kinds: ReadonlySet<PlaneKind>,
+  faint = false,
+) {
   disposeAll();
   const objects: THREE.Object3D[] = [];
+  const planes: THREE.Object3D[] = [];
   for (const { z0, z1, rings } of result?.envelope ?? []) {
-    for (const ring of rings) {
-      const geometry = new THREE.ExtrudeGeometry(
-        new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y))),
-        { depth: z1 - z0, bevelEnabled: false },
+    for (const shape of shapesOf(rings)) {
+      const mesh = solid(shape, z0, z1, faint ? FAINT_FILL : FILL);
+      mesh.add(
+        new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), faint ? FAINT_LINE : LINE),
       );
-      geometry.translate(0, 0, z0);
-      const mesh = new THREE.Mesh(geometry, FILL);
-      mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry), LINE));
       objects.push(mesh);
     }
   }
@@ -85,9 +103,10 @@ export function showEnvelope(result: EngineResult | null, kinds: ReadonlySet<Pla
         PLANE_LINE[kind],
       ),
     );
-    objects.push(mesh);
+    planes.push(mesh);
   }
-  shown = objects;
-  threeLayer.setObjects(objects);
+  shown = [...objects, ...planes];
+  threeLayer.setGroup('envelope', objects);
+  threeLayer.setGroup('planes', planes);
   if (result) threeLayer.setOrigin(result.origin);
 }

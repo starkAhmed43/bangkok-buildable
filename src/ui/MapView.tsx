@@ -23,6 +23,8 @@ export interface MapHandle extends PlotDraw {
   setRing(platform: Point | LineString | Polygon | null): void;
   /** Show rail lines under construction. */
   showConstruction(on: boolean): void;
+  /** Show or hide the flat map buildings. The shadow view draws its own. */
+  showContext(on: boolean): void;
 }
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -85,8 +87,8 @@ export default function MapView({ onPlot, handle }: Props) {
         clearTimeout(timer);
         if (map.getZoom() < 15) return;
         timer = setTimeout(() => {
-          const b = map.getBounds();
-          loadView([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]).catch(() => undefined);
+          const { lng, lat } = map.getCenter();
+          loadView([lng, lat]).catch(() => undefined);
         }, 400);
       };
       map.on('moveend', loadSeen);
@@ -154,6 +156,8 @@ export default function MapView({ onPlot, handle }: Props) {
             (platform && turf.buffer(platform, RING_M, { units: 'meters', steps: 24 })) || EMPTY,
           );
         },
+        showContext: (on) =>
+          map.setLayoutProperty('context-buildings', 'visibility', on ? 'visible' : 'none'),
         showConstruction: (on) => {
           construction = on;
           showRail();

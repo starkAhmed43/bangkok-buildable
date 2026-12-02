@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import * as Tabs from '@radix-ui/react-tabs';
 import type { Platform } from '../data/rail';
 import type { PlaneKind } from '../map/envelopeMesh';
 import type { BuildingType, EngineResult, LngLat, RoadFrontage, ZoneInfo } from '../types';
+import DesignsTab, { type DesignsProps } from './DesignsTab';
 import EnvelopeTab from './EnvelopeTab';
 import Frontages from './Frontages';
+import { num } from './format';
 import RulesTab from './RulesTab';
+import type { ShadowProps } from './ShadowControls';
 
 const TYPES: [BuildingType, string][] = [
   ['condo', 'Condominium / apartment'],
@@ -23,10 +26,8 @@ const TABS = [
   { id: 'site', label: 'Site' },
   { id: 'rules', label: 'Rules' },
   { id: 'envelope', label: 'Envelope' },
-  { id: 'designs', label: 'Designs', text: 'Concept designs and their checks appear here.' },
+  { id: 'designs', label: 'Designs' },
 ];
-
-const num = (n: number, digits = 0) => n.toLocaleString('en-US', { maximumFractionDigits: digits });
 
 interface Props {
   plot: LngLat[] | null;
@@ -48,6 +49,8 @@ interface Props {
   onDraw: () => void;
   onClear: () => void;
   onRetry: () => void;
+  designs: DesignsProps;
+  shadows: ShadowProps;
 }
 
 function Site({
@@ -175,36 +178,35 @@ function Site({
 }
 
 export default function Panel(props: Props) {
-  const [active, setActive] = useState('site');
-  const tab = TABS.find((t) => t.id === active)!;
   return (
     <aside className="panel">
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={t.id === active}
-            className={t.id === active ? 'tab active' : 'tab'}
-            onClick={() => setActive(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div className="tab-body" role="tabpanel">
-        {active === 'site' && <Site {...props} />}
-        {active === 'rules' && <RulesTab result={props.result} />}
-        {active === 'envelope' && (
+      <Tabs.Root defaultValue="site" className="tabs-root">
+        <Tabs.List className="tabs">
+          {TABS.map((t) => (
+            <Tabs.Trigger key={t.id} value={t.id} className="tab">
+              {t.label}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+        <Tabs.Content value="site" className="tab-body">
+          <Site {...props} />
+        </Tabs.Content>
+        <Tabs.Content value="rules" className="tab-body">
+          <RulesTab result={props.result} />
+        </Tabs.Content>
+        <Tabs.Content value="envelope" className="tab-body">
           <EnvelopeTab
             result={props.result}
             zone={props.zone}
             kinds={props.kinds}
             onKinds={props.onKinds}
+            shadows={props.shadows}
           />
-        )}
-        {tab.text && <p>{tab.text}</p>}
-      </div>
+        </Tabs.Content>
+        <Tabs.Content value="designs" className="tab-body">
+          <DesignsTab {...props.designs} />
+        </Tabs.Content>
+      </Tabs.Root>
     </aside>
   );
 }

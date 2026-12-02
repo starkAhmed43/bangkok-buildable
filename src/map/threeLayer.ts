@@ -2,6 +2,17 @@ import * as maplibregl from 'maplibre-gl';
 import * as THREE from 'three';
 import type { LngLat } from '../types';
 
+export type GroupName = 'envelope' | 'planes' | 'design' | 'context';
+const GROUPS: GroupName[] = ['envelope', 'planes', 'design', 'context'];
+const SHADOW_RADIUS_M = 400;
+
+/** Swap the children of one group and free the old geometries. Materials stay shared. */
+export function replaceGroup(group: THREE.Group, objects: THREE.Object3D[]) {
+  for (const old of group.children) old.traverse((c) => (c as THREE.Mesh).geometry?.dispose());
+  group.clear();
+  if (objects.length) group.add(...objects);
+}
+
 /**
  * MapLibre custom layer that draws a three.js scene in the map's GL context.
  * Objects use local metres at the origin: x east, y north, z up.
@@ -16,13 +27,68 @@ class ThreeLayer implements maplibregl.CustomLayerInterface {
   private renderer?: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.Camera();
-  private root = new THREE.Group();
+  private groups = Object.fromEntries(GROUPS.map((n) => [n, new THREE.Group()])) as Record<
+    GroupName,
+    THREE.Group
+  >;
+  private sun = new THREE.DirectionalLight(0xffffff, 1.5);
+  private ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(2 * SHADOW_RADIUS_M, 2 * SHADOW_RADIUS_M),
+    new THREE.ShadowMaterial({ opacity: 0.35 }),
+  );
+  private shadows = false;
+  private shadowsDirty = true;
 
   constructor() {
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.8));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-    sun.position.set(-50, -80, 120);
-    this.scene.add(sun, this.root);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.8), this.sun, this.sun.target);
+    this.scene.add(...Object.values(this.groups));
+    this.sun.position.set(-50, -80, 120);
+    const cam = this.sun.shadow.camera;
+    cam.left = cam.bottom = -SHADOW_RADIUS_M;
+    cam.right = cam.top = SHADOW_RADIUS_M;
+    cam.near = 1;
+    cam.far = 1500;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0005;
+    this.ground.receiveShadow = true;
+    this.ground.visible = false;
+    this.scene.add(this.ground);
+  }
+
+  setGroup(name: GroupName, objects: THREE.Object3D[]) {
+    replaceGroup(this.groups[name], objects);
+    this.shadowsDirty = true;
+    this.map?.triggerRepaint();
+  }
+
+  /** Azimuth runs clockwise from north. The sun sits 800 m away along that direction. */
+  setSun(azimuthRad: number, altitudeRad: number) {
+    const c = Math.cos(altitudeRad);
+    this.sun.position.set(
+      Math.sin(azimuthRad) * c * 800,
+      Math.cos(azimuthRad) * c * 800,
+      Math.sin(altitudeRad) * 800,
+    );
+    const up = altitudeRad > 0;
+    this.sun.intensity = up ? 1.5 : 0;
+    this.sun.castShadow = up && this.shadows;
+    this.shadowsDirty = true;
+    this.map?.triggerRepaint();
+  }
+
+  setShadows(on: boolean) {
+    this.shadows = on;
+    this.sun.castShadow = on && this.sun.intensity > 0;
+    this.ground.visible = on;
+    if (this.renderer) {
+      this.renderer.shadowMap.enabled = on;
+      this.scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (m) m.needsUpdate = true;
+      });
+    }
+    this.shadowsDirty = true;
+    this.map?.triggerRepaint();
   }
 
   setOrigin(lngLat: LngLat) {
@@ -31,9 +97,7 @@ class ThreeLayer implements maplibregl.CustomLayerInterface {
   }
 
   setObjects(objects: THREE.Object3D[]) {
-    this.root.clear();
-    if (objects.length) this.root.add(...objects);
-    this.map?.triggerRepaint();
+    this.setGroup('envelope', objects);
   }
 
   /** Dev only: a 40 m box at the origin. */
@@ -43,7 +107,12 @@ class ThreeLayer implements maplibregl.CustomLayerInterface {
       new THREE.MeshStandardMaterial({ color: 0xe0623a }),
     );
     box.position.z = 30;
+    box.castShadow = box.receiveShadow = true;
     this.setObjects([box]);
+    if (new URLSearchParams(location.search).has('shadows')) {
+      this.setShadows(true);
+      this.setSun(Math.PI * 0.75, Math.PI / 6);
+    }
   }
 
   onAdd(map: maplibregl.Map, gl: WebGLRenderingContext | WebGL2RenderingContext) {
@@ -54,6 +123,9 @@ class ThreeLayer implements maplibregl.CustomLayerInterface {
       antialias: true,
     });
     this.renderer.autoClear = false;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.setShadows(this.shadows);
   }
 
   onRemove() {
@@ -74,6 +146,10 @@ class ThreeLayer implements maplibregl.CustomLayerInterface {
       .fromArray(args.defaultProjectionData.mainMatrix as unknown as number[])
       .multiply(model);
     this.renderer!.resetState();
+    if (this.shadowsDirty) {
+      this.renderer!.shadowMap.needsUpdate = true;
+      this.shadowsDirty = false;
+    }
     this.renderer!.render(this.scene, this.camera);
   }
 }

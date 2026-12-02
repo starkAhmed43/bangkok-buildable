@@ -1,0 +1,430 @@
+import { describe, expect, it } from 'vitest';
+import type { BuildingType, EngineInput, XY } from '../types';
+import { outsideArea, ringsArea } from './clip';
+import { compute } from './compute';
+import { usableM2 } from './designs';
+import { type Frame, layoutRows, rearGap } from './shapes';
+import { front, input, rectXY, ZONE } from './test-utils';
+
+const TYPES: BuildingType[] = [
+  'condo',
+  'hotel',
+  'office',
+  'retail',
+  'mixed',
+  'detached',
+  'townhouse',
+  'shophouse',
+];
+const L_SHAPE: XY[] = [
+  [-20, -25],
+  [20, -25],
+  [20, 0],
+  [0, 0],
+  [0, 25],
+  [-20, 25],
+];
+const SCENES: [string, Partial<EngineInput> & { plotXY?: XY[] }][] = [
+  ['no road', {}],
+  ['soi 8 m', { frontages: [front(0, 8)] }],
+  ['corner 12 m and 8 m', { frontages: [front(0, 12), front(1, 8)] }],
+  ['main road 30 m', { frontages: [front(0, 30)] }],
+  ['L plot', { plotXY: L_SHAPE, frontages: [front(0, 12)] }],
+];
+
+describe('bonus in compute', () => {
+  it('adds the capped bonus to the FAR limit', () => {
+    // 2,000 m² plot, base 8, energy level 4 = +20% of 8 = 1.6, so FAR 9.6 and 19,200 m²
+    const r = compute(input({ bonuses: [{ id: 'energy', amount: 4 }] }));
+    expect(r.bonusFar).toBeCloseTo(1.6, 9);
+    expect(r.maxFloorAreaM2).toBeCloseTo(9.6 * r.plotAreaM2, 6);
+    expect(r.checks.find((c) => c.id === 'far')?.limit).toBeCloseTo(9.6, 9);
+    expect(r.bonusOptions).toHaveLength(5);
+  });
+  it('stops at the national cap of 10', () => {
+    // Zone FAR 9.5 + 1.9 = 11.4, capped at 10
+    const r = compute(
+      input({ zone: { ...ZONE, far: 9.5 }, bonuses: [{ id: 'energy', amount: 4 }] }),
+    );
+    expect(r.maxFloorAreaM2).toBeCloseTo(10 * r.plotAreaM2, 6);
+  });
+  it('offers the station parking bonus only near a station', () => {
+    const opt = (rail: number | null) =>
+      compute(input({ buildingType: 'office', railDistanceM: rail })).bonusOptions.find(
+        (o) => o.id === 'station-parking',
+      );
+    expect(opt(400)?.available).toBe(true);
+    expect(opt(900)?.available).toBe(false);
+    expect(opt(null)?.available).toBe(false);
+  });
+});
+
+describe('row layout, MR 55 ข้อ 4, 34 and bylaw ข้อ 57', () => {
+  const f = { u: [1, 0] as XY, n: [0, 1] as XY };
+  const box = { s0: 0, s1: 100, t0: 0, t1: 30 };
+  const within = [
+    [
+      [0, 0],
+      [100, 0],
+      [100, 30],
+      [0, 30],
+    ],
+  ] as XY[][];
+  const o = { depth: 15, maxUnits: 10, maxLenM: 40, gapM: 4, fromEnd: false };
+  it('keeps rows to 10 units and 40 m, with a 4 m gap', () => {
+    // 5 m units: 8 per row (40 m). Rows 0-40, 44-84, then 88-100 holds 2 units. Total 18.
+    const a = layoutRows(f, box, within, { ...o, w: 5 })!;
+    expect(a.units).toBe(18);
+    expect(a.rects).toHaveLength(3);
+    expect(a.longestM).toBeCloseTo(40, 9);
+    // 4 m units: 10 per row (40 m). Rows 0-40, 44-84, then 88-100 holds 3 units. Total 23.
+    expect(layoutRows(f, box, within, { ...o, w: 4 })!.units).toBe(23);
+  });
+  it('puts a wider first unit at the corner', () => {
+    // First unit 8 m, then 5 m units: 7 units in 8 + 6 x 5 = 38 m (a 40 m row has no room for an 8th)
+    const a = layoutRows(f, box, within, { ...o, w: 5, firstW: 8 })!;
+    expect(a.rects[0][1][0]).toBeCloseTo(38, 9);
+    // Then 42-82 holds 8 units and 86-100 holds 2. Total 7 + 8 + 2 = 17.
+    expect(a.units).toBe(17);
+  });
+});
+
+describe('designs', () => {
+  it('gives 3 designs for a tall type and at least 2 for a house type', () => {
+    expect(compute(input({ frontages: [front(0, 12)] })).designs.map((d) => d.id)).toEqual([
+      'slab',
+      'podium-tower',
+      'l-shape',
+    ]);
+    expect(
+      compute(input({ buildingType: 'detached', frontages: [front(0, 8)] })).designs.map(
+        (d) => d.id,
+      ),
+    ).toEqual(['compact', 'wide', 'courtyard']);
+    const rows = compute(input({ buildingType: 'shophouse', frontages: [front(0, 12)] })).designs;
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    // The corner unit design needs a second road
+    expect(rows.map((d) => d.id)).not.toContain('corner-unit');
+    expect(
+      compute(
+        input({ buildingType: 'shophouse', frontages: [front(0, 12), front(1, 8)] }),
+      ).designs.map((d) => d.id),
+    ).toContain('corner-unit');
+  });
+
+  it.each(SCENES.flatMap(([name, over]) => TYPES.map((t) => [name, t, over] as const)))(
+    'keeps every floor inside its envelope slice: %s, %s',
+    (_name, type, over) => {
+      const r = compute(input({ ...over, buildingType: type }), false);
+      for (const d of r.designs) {
+        d.floors.forEach((fl) => {
+          // Basements sit under the ground slice.
+          const slice =
+            r.envelope.find((s) => fl.z0 >= s.z0 - 1e-9 && fl.z1 <= s.z1 + 1e-9) ?? r.envelope[0];
+          expect(outsideArea(fl.rings, slice.rings)).toBeLessThan(0.05);
+          expect(fl.areaM2).toBeCloseTo(ringsArea(fl.rings), 6);
+        });
+        expect(d.checks.find((c) => c.id === 'envelope')?.pass).toBe(true);
+        expect(JSON.stringify(d)).not.toMatch(/NaN|Infinity/);
+        expect(d.metrics.gfaM2).toBeLessThanOrEqual(r.maxFloorAreaM2 + 1e-6);
+      }
+    },
+  );
+
+  it('returns the same designs twice', () => {
+    const i = input({ buildingType: 'mixed', frontages: [front(0, 12), front(1, 8)] });
+    expect(compute(i).designs).toEqual(compute(i).designs);
+  });
+
+  it('uses the user value for a parameter and searches the rest', () => {
+    const i = input({ frontages: [front(0, 12)], designParams: { slab: { depth: 20 } } });
+    const slab = compute(i, false).designs.find((d) => d.id === 'slab')!;
+    expect(slab.params.find((p) => p.id === 'depth')?.value).toBe(20);
+    expect(slab.summary).toContain('20 m deep');
+    const free = compute(input({ frontages: [front(0, 12)] }), false).designs.find(
+      (d) => d.id === 'slab',
+    )!;
+    expect(free.params.find((p) => p.id === 'depth')?.value).not.toBe(20);
+  });
+
+  it('places a core of 12 to 18% of the floor area on tall floors', () => {
+    const r = compute(input({ frontages: [front(0, 12)] }), false);
+    for (const d of r.designs) {
+      for (const fl of d.floors) {
+        expect(fl.core).not.toBeNull();
+        const share = ringsArea([fl.core!]) / fl.areaM2;
+        expect(share).toBeGreaterThan(0.12);
+        expect(share).toBeLessThan(0.18);
+      }
+      expect(d.checks.find((c) => c.id === 'core')?.pass).toBe(true);
+    }
+    const house = compute(input({ buildingType: 'detached', frontages: [front(0, 8)] }), false);
+    expect(house.designs[0].floors.every((fl) => fl.core === null)).toBe(true);
+  });
+
+  it('puts parking in a basement below z = 0, or in podium floors', () => {
+    const r = compute(
+      input({ frontages: [front(0, 12)], designParams: { 'podium-tower': { basement: 1 } } }),
+      false,
+    );
+    const base = r.designs.find((d) => d.id === 'podium-tower')!;
+    expect(base.floors.some((f) => f.z1 <= 0 && f.use === 'parking')).toBe(true);
+    expect(base.floors.filter((f) => f.z0 >= 0).some((f) => f.use === 'parking')).toBe(false);
+    const pod = compute(
+      input({
+        frontages: [front(0, 12)],
+        designParams: { 'podium-tower': { basement: 0, podium: 5 } },
+      }),
+      false,
+    ).designs.find((d) => d.id === 'podium-tower')!;
+    expect(pod.floors.every((f) => f.z0 >= 0)).toBe(true);
+    expect(pod.floors.filter((f) => f.use === 'parking')).toHaveLength(4); // floors 2 to 5 of the podium
+  });
+
+  it('fails the parking check when stalls fall short', () => {
+    // Units of 100 m² gross are 75 m² net, so every unit needs a stall. No parking floors fit in a 2-floor podium.
+    const r = compute(
+      input({
+        frontages: [front(0, 12)],
+        designParams: { 'podium-tower': { basement: 0, podium: 2, unit: 100 } },
+      }),
+      false,
+    );
+    const d = r.designs.find((x) => x.id === 'podium-tower')!;
+    const c = d.checks.find((x) => x.id === 'parking')!;
+    expect(c.pass).toBe(false);
+    expect(c.value).toBe(d.metrics.parkingProvided);
+    expect(c.limit).toBe(d.metrics.parkingRequired);
+    expect(d.pass).toBe(false);
+    expect(d.checks.find((x) => x.id === 'far')?.pass).toBe(true);
+  });
+
+  it('keeps the rear yard of a shophouse row at 3 m or more (MR 55 ข้อ 34)', () => {
+    // 30 x 20 plot, road 12 m on the south edge. The back of the plot is at y = 10.
+    // Depth is the smaller of 16 and (10 - 3 - front of the envelope), so the rear yard is 3 m.
+    const r = compute(
+      input({
+        plotXY: rectXY(30, 20),
+        buildingType: 'shophouse',
+        frontages: [front(0, 12)],
+        designParams: { row: { depth: 16, w: 5, floors: 2 } },
+      }),
+      false,
+    );
+    const row = r.designs.find((d) => d.id === 'row')!;
+    const yard = row.checks.find((c) => c.id === 'rear-yard')!;
+    expect(yard.limit).toBe(3);
+    expect(yard.value).toBeCloseTo(3, 1);
+    expect(yard.pass).toBe(true);
+  });
+
+  it('keeps units 4 m wide or more, rows within 40 m and ground floors above the minimum', () => {
+    const r = compute(input({ buildingType: 'townhouse', frontages: [front(0, 12)] }), false);
+    for (const d of r.designs) {
+      expect(d.checks.find((c) => c.id === 'unit-width')?.value).toBeGreaterThanOrEqual(4);
+      expect(d.checks.find((c) => c.id === 'row-length')?.value).toBeLessThanOrEqual(40);
+      expect(d.checks.find((c) => c.id === 'unit-area')?.limit).toBe(24);
+    }
+  });
+
+  it('sizes shophouse parking per unit from its floor area, ข้อ 84(11)', () => {
+    const run = (floors: number) => {
+      const r = compute(
+        input({
+          buildingType: 'shophouse',
+          frontages: [front(0, 12)],
+          designParams: { row: { w: 6, depth: 16, floors } },
+        }),
+        false,
+      );
+      const d = r.designs.find((x) => x.id === 'row')!;
+      return { d, c: d.checks.find((x) => x.id === 'parking')! };
+    };
+    // 6 m x 16 m x 2 floors = 192 m², so 1 stall per unit. A 6 m unit fits 2 stalls across its width.
+    const small = run(2);
+    expect(small.d.metrics.floors).toBe(2);
+    expect(small.c.limit).toBe(small.d.metrics.units);
+    expect(small.c.value).toBe(2 * small.d.metrics.units!);
+    expect(small.c.pass).toBe(true);
+    // 6 m x 16 m x 4 floors = 384 m², so ceil(384 / 120) = 4 stalls per unit. Only 2 fit.
+    const big = run(4);
+    expect(big.d.metrics.floors).toBe(4);
+    expect(big.c.limit).toBe(4 * big.d.metrics.units!);
+    expect(big.c.value).toBe(2 * big.d.metrics.units!);
+    expect(big.c.pass).toBe(false);
+    expect(big.c.failFloors).toEqual([]); // no parking floors in a row house
+  });
+
+  it('measures the rear yard to the plot boundary, not to its bounding box', () => {
+    // The road is the south edge. The back edge runs from (20, 40) down to (-20, 20).
+    const f: Frame = { u: [1, 0], n: [0, 1] };
+    const plot: XY[] = [
+      [-20, 0],
+      [20, 0],
+      [20, 40],
+      [-20, 20],
+    ];
+    const unit = (s0: number, s1: number): XY[] => [
+      [s0, 2],
+      [s1, 2],
+      [s1, 10],
+      [s0, 10],
+    ];
+    // The boundary is at t = 30 + s / 2. Under a row from s = -10 to 10 it is closest at s = -10: t = 25.
+    expect(rearGap(f, plot, unit(-10, 10))).toBeCloseTo(15, 9);
+    expect(rearGap(f, plot, unit(0, 10))).toBeCloseTo(20, 9);
+    // The bounding box would give 40 - 10 = 30.
+    const r = compute(
+      input({
+        plotXY: plot,
+        buildingType: 'shophouse',
+        frontages: [front(0, 12)],
+        designParams: { row: { depth: 16, w: 5, floors: 2 } },
+      }),
+      false,
+    );
+    const yard = r.designs.find((d) => d.id === 'row')!.checks.find((c) => c.id === 'rear-yard')!;
+    expect(yard.value).toBeLessThan(40 - 2 - 16);
+    expect(yard.value).toBeGreaterThan(0);
+  });
+
+  it('counts basement floor area in FAR and GFA', () => {
+    const r = compute(
+      input({
+        frontages: [front(0, 12)],
+        designParams: { 'podium-tower': { basement: 1 } },
+      }),
+      false,
+    );
+    const d = r.designs.find((x) => x.id === 'podium-tower')!;
+    const below = d.floors.filter((f) => f.z1 <= 0).reduce((s, f) => s + f.areaM2, 0);
+    const all = d.floors.reduce((s, f) => s + f.areaM2, 0);
+    expect(below).toBeGreaterThan(0);
+    expect(d.metrics.gfaM2).toBeCloseTo(all, 6);
+    expect(d.checks.find((c) => c.id === 'far')!.value).toBeCloseTo(all / r.plotAreaM2, 9);
+    expect(d.metrics.gfaM2).toBeLessThanOrEqual(r.maxFloorAreaM2 + 1e-6);
+    // Open space still comes from the largest floor above ground.
+    expect(d.metrics.footprintM2).toBeLessThan(all);
+  });
+
+  it('stops at 4 basement floors and fails parking when they are not enough', () => {
+    const r = compute(
+      input({
+        frontages: [front(0, 12)],
+        designParams: { 'podium-tower': { basement: 1, podium: 2, unit: 80 } },
+      }),
+      false,
+    );
+    const d = r.designs.find((x) => x.id === 'podium-tower')!;
+    expect(d.floors.filter((f) => f.z1 <= 0)).toHaveLength(4);
+    const c = d.checks.find((x) => x.id === 'parking')!;
+    expect(c.pass).toBe(false);
+    expect(c.failFloors).toEqual([0, 1, 2, 3]);
+  });
+
+  it('leaves the extra public parking of the station bonus out of FAR, for public buildings only', () => {
+    // 40 extra stalls x 30 m² = 1,200 m² of parking area that does not count.
+    const base = { frontages: [front(0, 12)], railDistanceM: 300 };
+    const params = { 'podium-tower': { basement: 1 } };
+    const run = (type: 'office' | 'condo', stalls: number) =>
+      compute(
+        input({
+          ...base,
+          buildingType: type,
+          designParams: params,
+          bonuses: stalls ? [{ id: 'station-parking', amount: stalls }] : [],
+        }),
+        false,
+      );
+    const d = run('office', 40).designs.find((x) => x.id === 'podium-tower')!;
+    const all = d.floors.reduce((s, f) => s + f.areaM2, 0);
+    const far = d.checks.find((c) => c.id === 'far')!;
+    expect(far.value * run('office', 40).plotAreaM2).toBeCloseTo(all - 1200, 6);
+    expect(far.note).toContain('not counted');
+    expect(d.metrics.parkingRequired).toBeGreaterThanOrEqual(40);
+    const condo = run('condo', 40).designs.find((x) => x.id === 'podium-tower')!;
+    const condoAll = condo.floors.reduce((s, f) => s + f.areaM2, 0);
+    expect(condo.checks.find((c) => c.id === 'far')!.value * 2000).toBeCloseTo(condoAll, 6);
+  });
+
+  it('limits the corner shophouse to 15 m along the narrower road (MR 55 ข้อ 46)', () => {
+    const r = compute(
+      input({
+        buildingType: 'shophouse',
+        frontages: [front(0, 12), front(1, 8)],
+        designParams: { 'corner-unit': { depth: 16 } },
+      }),
+      false,
+    );
+    const c = r.designs
+      .find((d) => d.id === 'corner-unit')!
+      .checks.find((x) => x.id === 'corner-length')!;
+    expect(c).toMatchObject({ value: 16, limit: 15, pass: false });
+  });
+
+  it('names the check with the smallest relative margin', () => {
+    const r = compute(input({ frontages: [front(0, 12)] }), false);
+    for (const d of r.designs) {
+      const live = d.checks.filter(
+        (c) => c.pass && c.limit > 0 && !['unit-width', 'core'].includes(c.id),
+      );
+      const tightest = live.reduce((a, b) => (b.margin / b.limit < a.margin / a.limit ? b : a));
+      expect(d.bindingCheckId).toBe(d.pass ? tightest.id : d.checks.find((c) => !c.pass)!.id);
+    }
+  });
+});
+
+describe('binding card and what-ifs', () => {
+  it('names the rule that limits the best design', () => {
+    const r = compute(input({ frontages: [front(0, 12)] }), false);
+    expect(r.binding?.title.length).toBeGreaterThan(0);
+    expect(r.binding?.explanation).toMatch(/\.$/);
+  });
+  it('lists only what-ifs that keep a pass and add floor area, each matching a rerun', () => {
+    const i = input({ frontages: [front(0, 12)] });
+    const r = compute(i);
+    expect(r.whatIfs.length).toBeGreaterThan(0);
+    for (const w of r.whatIfs) {
+      expect(w.gainM2).toBeGreaterThan(0);
+      expect(w.apply).not.toHaveProperty('buildingType');
+      const again = compute({ ...i, ...w.apply }, false);
+      const best = Math.max(...again.designs.filter((d) => d.pass).map(usableM2));
+      const before = Math.max(...r.designs.filter((d) => d.pass).map(usableM2));
+      expect(Math.round(best - before)).toBe(w.gainM2);
+    }
+  });
+  it('proposes the next road width and drops a bonus already used', () => {
+    const i = input({ frontages: [front(0, 8)], bonuses: [{ id: 'energy', amount: 4 }] });
+    const ids = compute(i).whatIfs.map((w) => w.id);
+    expect(ids).not.toContain('bonus-energy');
+    const road = compute(input({ buildingType: 'office', frontages: [front(0, 8)] })).whatIfs.find(
+      (w) => w.id === 'road',
+    );
+    if (road) expect(road.label).toBe('If the road were 10 m wide (now 8 m)');
+  });
+  it('leads with the failing checks and offers the road that makes the design pass', () => {
+    const r = compute(input({ buildingType: 'hotel', frontages: [front(0, 8)] }));
+    expect(r.binding?.explanation).toBe(
+      'No design passes. The use condition needs a 12 m road; this one is 8 m.',
+    );
+    expect(r.binding?.ruleId).toBe('use-condition');
+    expect(r.whatIfs[0]).toMatchObject({
+      id: 'road',
+      label: 'If the road were 12 m wide (now 8 m)',
+      passes: true,
+    });
+  });
+  it('does not run what-ifs inside what-ifs', () => {
+    expect(compute(input({ frontages: [front(0, 8)] }), false).whatIfs).toEqual([]);
+  });
+});
+
+describe('speed', () => {
+  it('computes a 2,000 m² plot in under 300 ms', () => {
+    const i = input({ buildingType: 'mixed', frontages: [front(0, 12), front(1, 8)] });
+    compute(i);
+    const t = performance.now();
+    compute(i);
+    expect(performance.now() - t).toBeLessThan(300);
+  });
+});

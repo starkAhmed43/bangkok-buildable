@@ -1,3 +1,4 @@
+import { BONUS_CAP_CLAUSE, bonusFor } from '../rules/bonus';
 import {
   ACCESS,
   CLEARANCE_M,
@@ -17,7 +18,9 @@ import {
   RAIL_M,
 } from '../rules/y10';
 import type { Check, EngineInput, EngineResult, FloorSlice, RulePlane, XY } from '../types';
+import { check, EPS, openSpaceLargestFloorCheck } from './checks';
 import { band, cut, ringsArea } from './clip';
+import { bestDesign, buildDesigns } from './designs';
 import {
   buildSlices,
   type Edge,
@@ -32,48 +35,13 @@ import {
 import { area, meanPoint, normalizeRing, openRing, signedArea, toLocal } from './geo';
 import { type Binding, buildRows } from './rows';
 import { toRai } from './units';
+import { bindingCard, whatIfs } from './whatif';
 
-const EPS = 1e-6;
 const ACCESS_TURN_DEG = 20;
 const OPEN_MR55 = OPEN_SPACE_LARGEST_FLOOR_PCT.value / 100;
 const BELOW_EXTRA_LARGE_M2 = EXTRA_LARGE_M2.value - 0.01;
 
-function check(
-  id: string,
-  label: string,
-  value: number,
-  limit: number,
-  unit: string,
-  clause: string,
-  max: boolean,
-  note?: string,
-): Check {
-  const margin = max ? limit - value : value - limit;
-  return {
-    id,
-    label,
-    value,
-    limit,
-    unit,
-    pass: margin >= -EPS,
-    margin,
-    clause,
-    ...(note && { note }),
-  };
-}
-
-/** MR 55 ข้อ 33: open space is at least 30% of the largest floor area. */
-export function openSpaceLargestFloorCheck(openM2: number, largestFloorM2: number): Check {
-  return check(
-    'open-largest-floor',
-    'Open space vs largest floor',
-    (openM2 / largestFloorM2) * 100,
-    OPEN_SPACE_LARGEST_FLOOR_PCT.value,
-    '%',
-    OPEN_SPACE_LARGEST_FLOOR_PCT.clause,
-    false,
-  );
-}
+export { openSpaceLargestFloorCheck };
 
 interface Mass {
   usable: number;
@@ -113,7 +81,7 @@ function accessOf(edges: Edge[], tFarM2: number) {
   return { frontM: best?.len ?? 0, roadM, widthM: best?.widthM ?? widest };
 }
 
-export function compute(input: EngineInput): EngineResult {
+export function compute(input: EngineInput, withWhatIfs = true): EngineResult {
   const { plot, zone, buildingType, frontages, railDistanceM } = input;
   const open = openRing(plot);
   const origin = meanPoint(open);
@@ -150,10 +118,19 @@ export function compute(input: EngineInput): EngineResult {
       rules: [],
       planes: [],
       envelopeMode: 'none',
+      designs: [],
+      bonusOptions: [],
+      bonusFar: 0,
+      whatIfs: [],
+      binding: null,
     };
   }
 
-  const far = Math.min(zone.far, FAR_CAP.value);
+  const bonus = bonusFor(
+    { zone: zone.zone, baseFar: zone.far, plotAreaM2, type: buildingType, railDistanceM },
+    input.bonuses,
+  );
+  const far = Math.min(zone.far + bonus.bonusFar, FAR_CAP.value);
   const tFar = far * plotAreaM2;
   const plotRule = residential
     ? OPEN_SPACE_PLOT_PCT.residential
@@ -215,7 +192,7 @@ export function compute(input: EngineInput): EngineResult {
   const envelopeMode = env.length === 0 ? 'none' : highRise ? 'high-rise' : 'low-rise';
 
   // Binding rule: the one whose removal adds the most floor area.
-  let binding: Binding = zone.far > FAR_CAP.value ? 'far-cap' : 'far';
+  let binding: Binding = zone.far + bonus.bonusFar > FAR_CAP.value ? 'far-cap' : 'far';
   if (mass.usable < tFar - 1) {
     const groups: Group[] = ['setback', 'height', 'side', 'open'];
     if (highRise) groups.push('clearance');
@@ -283,9 +260,8 @@ export function compute(input: EngineInput): EngineResult {
     );
     if (residential) checks.push(openSpaceLargestFloorCheck(openM2, largest));
   }
-  if (access) {
-    checks.push(
-      check(
+  const accessCheck = access
+    ? check(
         'access',
         'Access frontage, high-rise',
         access.frontM,
@@ -294,51 +270,54 @@ export function compute(input: EngineInput): EngineResult {
         ACCESS.clause,
         false,
         `Needs a public road with a right-of-way of ${access.roadM} m or more. The road must also join another road of that width (not checked).`,
-      ),
-    );
-  }
+      )
+    : null;
+  if (accessCheck) checks.push(accessCheck);
   const cond = landUseCondition(buildingType, usable);
   const maxWidthM = Math.max(0, ...frontages.map((f) => f.widthM));
-  if (cond) {
+  /** The Plan ข้อ 17 road or rail condition for a building of this floor area. */
+  const landUseCheck = (floorM2: number): Check | null => {
+    const c = landUseCondition(buildingType, floorM2);
+    if (!c) return null;
     const byRail = railDistanceM !== null && railDistanceM <= RAIL_M;
     // Plan ข้อ 36: a side as long as the road width, on a road of that width.
-    const frontM = longestFrontage(edges, cond.roadM)?.len ?? 0;
-    const roadOk = frontM >= cond.roadM - EPS;
+    const frontM = longestFrontage(edges, c.roadM)?.len ?? 0;
+    const roadOk = frontM >= c.roadM - EPS;
     const orRail = `Or the plot is within ${RAIL_M} m of a rail platform. ${railDistanceM === null ? 'No platform distance is known.' : `The nearest platform is ${Math.round(railDistanceM)} m away.`} Plan ข้อ 36 also asks that the road runs on to meet another road and that the plot is near the road. These two points are not checked.`;
-    checks.push(
-      byRail && !roadOk
-        ? check(
-            'use-condition',
-            `${cond.label}: rail distance`,
-            railDistanceM,
-            RAIL_M,
-            'm',
-            `${cond.clause}; ${RAIL_CLAUSE}`,
-            true,
-          )
-        : maxWidthM >= cond.roadM
-          ? check(
-              'use-condition',
-              `${cond.label}: frontage on a road of ${cond.roadM} m or more`,
-              frontM,
-              cond.roadM,
-              'm',
-              cond.clause,
-              false,
-              orRail,
-            )
-          : check(
-              'use-condition',
-              `${cond.label}: road width`,
-              maxWidthM,
-              cond.roadM,
-              'm',
-              cond.clause,
-              false,
-              orRail,
-            ),
-    );
-  }
+    if (byRail && !roadOk)
+      return check(
+        'use-condition',
+        `${c.label}: rail distance`,
+        railDistanceM,
+        RAIL_M,
+        'm',
+        `${c.clause}; ${RAIL_CLAUSE}`,
+        true,
+      );
+    return maxWidthM >= c.roadM
+      ? check(
+          'use-condition',
+          `${c.label}: frontage on a road of ${c.roadM} m or more`,
+          frontM,
+          c.roadM,
+          'm',
+          c.clause,
+          false,
+          orRail,
+        )
+      : check(
+          'use-condition',
+          `${c.label}: road width`,
+          maxWidthM,
+          c.roadM,
+          'm',
+          c.clause,
+          false,
+          orRail,
+        );
+  };
+  const useMain = landUseCheck(usable);
+  if (useMain) checks.push(useMain);
 
   const notes: string[] = [];
   if (highRise) {
@@ -362,6 +341,10 @@ export function compute(input: EngineInput): EngineResult {
     );
   if (env.length > 0 && env.at(-1)!.z1 + heights[env.length] > MAX_ENVELOPE_M)
     notes.push(`The envelope stops at ${MAX_ENVELOPE_M} m.`);
+  if (bonus.bonusFar > 0)
+    notes.push(
+      `FAR bonus of ${Number(bonus.bonusFar.toFixed(2))} added to the base ${zone.far}. All bonuses together stay within 20% of the base (${BONUS_CAP_CLAUSE}).`,
+    );
   notes.push(...preview);
 
   const topM = env.at(-1)?.z1 ?? 0;
@@ -386,6 +369,34 @@ export function compute(input: EngineInput): EngineResult {
     binding,
   });
 
+  const limitM2 = variant.clearance ? tFar : Math.min(tFar, BELOW_EXTRA_LARGE_M2);
+  const designs = buildDesigns({
+    type: buildingType,
+    plot: ring,
+    plotM2: plotAreaM2,
+    edges,
+    env,
+    variant,
+    far,
+    baseFar: zone.far,
+    bonusFar: bonus.bonusFar,
+    limitM2,
+    publicStalls: bonus.publicStalls,
+    coverageM2: Math.min(
+      plotAreaM2 * (1 - plotPct / 100),
+      residential ? plotAreaM2 / (1 + OPEN_MR55) : Infinity,
+      plotAreaM2 - (zone.osrPct / 100) * limitM2,
+    ),
+    osrPct: zone.osrPct,
+    plotPct,
+    plotClause: plotRule.clause,
+    residential,
+    access: accessCheck,
+    landUseCheck,
+    params: input.designParams,
+  });
+  const best = bestDesign(designs);
+
   return {
     ...base,
     maxFloorAreaM2: tFar,
@@ -398,6 +409,11 @@ export function compute(input: EngineInput): EngineResult {
     rules,
     planes,
     envelopeMode,
+    designs,
+    bonusOptions: bonus.options,
+    bonusFar: bonus.bonusFar,
+    whatIfs: withWhatIfs && best ? whatIfs(input, best, plotAreaM2, (i) => compute(i, false)) : [],
+    binding: best ? bindingCard(binding, rules, best, tFar, usable, buildingType) : null,
   };
 }
 

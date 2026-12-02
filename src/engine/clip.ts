@@ -36,3 +36,16 @@ export function cut(plot: XY[], bands: XY[][]): XY[][] {
 }
 
 export const ringsArea = (rings: XY[][]): number => rings.reduce((s, r) => s + signedArea(r), 0);
+
+const clean = (paths: Path64[]): XY[][] =>
+  paths.map(fromPath).filter((r) => Math.abs(signedArea(r)) >= MIN_RING_M2);
+
+/** Area shared by two sets of rings. Both sets use counter-clockwise outers and clockwise holes. */
+export function intersect(a: XY[][], b: XY[][]): XY[][] {
+  return clean(Clipper.Intersect(a.map(toPath), b.map(toPath), FillRule.NonZero));
+}
+
+/** Area of `a` that lies outside `b`. */
+export function outsideArea(a: XY[][], b: XY[][]): number {
+  return ringsArea(clean(Clipper.Difference(a.map(toPath), b.map(toPath), FillRule.NonZero)));
+}

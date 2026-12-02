@@ -102,4 +102,27 @@ describe('cells', () => {
     expect(calls.filter((c) => c === 'cells/index.json')).toHaveLength(2);
     expect(calls.filter((c) => c === 'cells/a.json')).toHaveLength(2);
   });
+
+  it('puts the cell under the view centre first and breaks ties by key', async () => {
+    const { boxAround, nearestCells } = await import('./cells');
+    const cell = (k: string, x: number, y: number) => ({
+      k,
+      bbox: [x, y, x + 0.004, y + 0.004] as [number, number, number, number],
+    });
+    // Centre at (0.0055, 0.0015), inside cell b. Cell a and c are the same distance away.
+    const index = [cell('c', 0.008, 0), cell('a', 0, 0), cell('b', 0.004, 0)];
+    const near = nearestCells(index, boxAround([0.0055, 0.0015], 300));
+    expect(near.map((c) => c.k)).toEqual(['b', 'a', 'c']);
+    expect(nearestCells([...index].reverse(), boxAround([0.0055, 0.0015], 300))).toEqual(near);
+    expect(nearestCells(index, boxAround([0.0055, 0.0015], 300), 1).map((c) => c.k)).toEqual(['b']);
+  });
+
+  it('builds a fixed box of 300 m each way around the centre', async () => {
+    const { boxAround } = await import('./cells');
+    const [w, s, e, n] = boxAround([100.56, 13.735], 300);
+    expect((w + e) / 2).toBeCloseTo(100.56, 9);
+    expect((s + n) / 2).toBeCloseTo(13.735, 9);
+    expect((n - s) * 110574).toBeCloseTo(600, 3);
+    expect((e - w) * 111320 * Math.cos((13.735 * Math.PI) / 180)).toBeCloseTo(600, 3);
+  });
 });

@@ -132,3 +132,30 @@ export function meanPoint(ring: LngLat[]): LngLat {
     ring.reduce((s, p) => s + p[1], 0) / ring.length,
   ];
 }
+
+/** True if the point lies inside the ring (ray casting). */
+export function inRing(p: XY, ring: XY[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi)
+      inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Group rings into polygons. A counter-clockwise ring is an outer ring. A clockwise ring is a hole
+ * of the smallest outer ring that holds it. A hole inside no outer ring is dropped.
+ */
+export function groupRings(rings: XY[][]): { outer: XY[]; holes: XY[][] }[] {
+  const polys = rings
+    .filter((r) => signedArea(r) > 0)
+    .map((outer) => ({ outer, holes: [] as XY[][] }));
+  for (const hole of rings.filter((r) => signedArea(r) < 0)) {
+    const owners = polys.filter((p) => hole.some((v) => inRing(v, p.outer)));
+    owners.sort((a, b) => signedArea(a.outer) - signedArea(b.outer))[0]?.holes.push(hole);
+  }
+  return polys;
+}
