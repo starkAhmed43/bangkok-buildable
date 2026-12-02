@@ -16,7 +16,14 @@ Time-boxed build. Deadline: 4 Dec 2026, 15:15 UTC (20:45 IST).
 - Building types: condominium/apartment, hotel, office, retail/commercial, mixed-use, detached house, townhouse, shophouse.
 - Outputs (required): applicable rules, allowed envelope, 2+ concept designs with pass/fail checklists.
 - Outputs (added): area and yield, binding constraint, parking and podium, FAR bonus options, clause citations, rail-distance check, shadow study.
-- Stretch, only if time: draft-plan preview, rough financials, shareable URL or PDF export.
+- Stretch, only if time, in this order: shareable URL, then sun-hours map, address search, rough financials, draft-plan preview.
+
+## Build plan
+
+- Vertical slices, each deployed end to end: slice 1 by Thu 3 Dec 06:00 IST, slice 2 by 14:00 IST, slice 3 by 23:00 IST.
+- Feature freeze Thu 3 Dec 23:00 IST. After it, fix bugs only.
+- Deadline Fri 4 Dec 20:45 IST.
+- Full decisions: docs/decisions.md (entries 11-40 are the build plan).
 
 ## Rule set (condo in ย.10; see research/ for other types)
 
