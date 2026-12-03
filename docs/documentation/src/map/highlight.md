@@ -20,5 +20,5 @@ The data type and pure helpers for the map highlight. They hold no three.js code
 - Uses: `src/types.ts`
 
 ## Limits and known issues
-- A height plane has no edge mark. Rows for the height plane and the clearance plane show the plane only.
+- A height plane has no edge mark. Rows for the height plane and the clearance plane (one plane, id `clearance`) show the plane only.
 - Tests: `src/map/highlight.test.ts`.

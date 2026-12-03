@@ -112,8 +112,8 @@ const disposeAll = () =>
     o.traverse((c) => (c as THREE.Mesh).geometry?.dispose());
   });
 
-/** Triangulate a flat 3D polygon on the two axes where it has the most extent. */
-export function planeGeometry(points: [number, number, number][]) {
+/** Triangulate a flat 3D polygon, with its holes, on the two axes where it has the most extent. */
+export function planeGeometry({ polygon: points, holes = [] }: RulePlane) {
   const n = [0, 0, 0];
   points.forEach((p, i) => {
     const q = points[(i + 1) % points.length];
@@ -123,14 +123,24 @@ export function planeGeometry(points: [number, number, number][]) {
   });
   const drop = n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs)));
   const [a, b] = [0, 1, 2].filter((i) => i !== drop);
-  const flat = points.map((p) => new THREE.Vector2(p[a], p[b]));
+  const flat = (r: [number, number, number][]) => r.map((p) => new THREE.Vector2(p[a], p[b]));
   const geometry = new THREE.BufferGeometry().setFromPoints(
-    points.map((p) => new THREE.Vector3(...p)),
+    [points, ...holes].flat().map((p) => new THREE.Vector3(...p)),
   );
-  geometry.setIndex(THREE.ShapeUtils.triangulateShape(flat, []).flat());
+  geometry.setIndex(THREE.ShapeUtils.triangulateShape(flat(points), holes.map(flat)).flat());
   geometry.computeVertexNormals();
   return geometry;
 }
+
+/** Outline of a rule plane. A plane with holes outlines the holes, so the boundary of the strip stays visible. */
+export const planeOutlines = ({ polygon, holes }: RulePlane, material: THREE.LineBasicMaterial) =>
+  (holes?.length ? holes : [polygon]).map(
+    (r) =>
+      new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(r.map((p) => new THREE.Vector3(...p))),
+        material,
+      ),
+  );
 
 /**
  * Show the envelope slices and the rule planes of the kinds in `kinds`. Null removes them.
@@ -161,15 +171,11 @@ export function showEnvelope(
       objects.push(lines);
     }
   }
-  for (const { kind, polygon } of result?.planes ?? []) {
-    if (!kinds.has(kind) || !meshable(polygon)) continue;
-    const mesh = new THREE.Mesh(planeGeometry(polygon), PLANE_FILL[kind]);
-    mesh.add(
-      new THREE.LineLoop(
-        new THREE.BufferGeometry().setFromPoints(polygon.map((p) => new THREE.Vector3(...p))),
-        PLANE_LINE[kind],
-      ),
-    );
+  for (const plane of result?.planes ?? []) {
+    const { kind } = plane;
+    if (!kinds.has(kind) || !meshable(plane.polygon)) continue;
+    const mesh = new THREE.Mesh(planeGeometry(plane), PLANE_FILL[kind]);
+    mesh.add(...planeOutlines(plane, PLANE_LINE[kind]));
     planes.push(mesh);
   }
   shown = [...objects, ...planes];

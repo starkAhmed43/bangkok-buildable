@@ -109,6 +109,46 @@ describe('high-rise, MR 33', () => {
     expect(access?.pass).toBe(true);
     expect(access?.value).toBeCloseTo(40, 3);
   });
+  const clearance = (r: ReturnType<typeof compute>) =>
+    r.planes.find((p) => p.kind === 'clearance')!;
+  const stripArea = (r: ReturnType<typeof compute>) => {
+    const { polygon, holes = [] } = clearance(r);
+    const xy = (ring: number[][]): XY[] => ring.map(([x, y]) => [x, y]);
+    return ringsArea([xy(polygon)]) - holes.reduce((s, h) => s + ringsArea([xy(h)]), 0);
+  };
+  it('shades the 6 m strip between the plot edge and the clearance line', () => {
+    // 40 x 50 = 2000 m2 minus the inner 28 x 38 = 1064 m2.
+    const plane = clearance(r);
+    near(stripArea(r), 2000 - 1064);
+    expect(plane.holes).toHaveLength(1);
+    expect(plane.polygon.every((p) => p[2] === 0)).toBe(true);
+  });
+  it('shades the strip of a concave plot, with the inner line as the hole', () => {
+    // L of two 20 m arms, 2000 m2. Inner L: 48 x 8 + 8 x 40 = 704 m2.
+    const plotXY: XY[] = [
+      [0, 0],
+      [60, 0],
+      [60, 20],
+      [20, 20],
+      [20, 60],
+      [0, 60],
+    ];
+    const l = compute(
+      input({
+        plotXY,
+        zone: { ...ZONE, far: 20 },
+        frontages: [front(0, 30)],
+        buildingType: 'office',
+      }),
+    );
+    expect(l.envelopeMode).toBe('high-rise');
+    near(stripArea(l), 2000 - 704);
+  });
+  it('shows no clearance plane for a low-rise envelope', () => {
+    const lowRise = compute(input({ plotXY: rectXY(12, 50), frontages: [front(0, 12)] }));
+    expect(lowRise.envelopeMode).toBe('low-rise');
+    expect(lowRise.planes.some((p) => p.kind === 'clearance')).toBe(false);
+  });
   it('shows the fire road row for a high-rise and not for a low-rise, MR 33 ข้อ 3', () => {
     expect(r.rules.find((x) => x.id === 'fire-road')?.applies).toBe(true);
     const low = compute(input({ frontages: [front(0, 6)] }));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FloorSlice, XY } from '../types';
-import { mergeSlices } from './envelopeMesh';
+import { mergeSlices, planeGeometry } from './envelopeMesh';
 
 const box = (w: number, d = w): XY[][] => [
   [
@@ -46,5 +46,35 @@ describe('mergeSlices', () => {
     const input = [slice(0, box(30)), slice(1, box(30))];
     mergeSlices(input);
     expect(input[0].z1).toBe(3);
+  });
+});
+
+describe('planeGeometry', () => {
+  it('leaves the hole of a ring with a hole out of the triangles', () => {
+    const ring = (w: number): [number, number, number][] => [
+      [0, 0, 0],
+      [w, 0, 0],
+      [w, w, 0],
+      [0, w, 0],
+    ];
+    const g = planeGeometry({
+      id: 'p',
+      label: '',
+      kind: 'clearance',
+      polygon: ring(10),
+      holes: [ring(4).map(([x, y, z]) => [x + 3, y + 3, z] as [number, number, number])],
+    });
+    const pos = g.getAttribute('position');
+    const idx = g.getIndex()!;
+    let area = 0;
+    for (let i = 0; i < idx.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => idx.getX(i + k));
+      area +=
+        Math.abs(
+          (pos.getX(b) - pos.getX(a)) * (pos.getY(c) - pos.getY(a)) -
+            (pos.getX(c) - pos.getX(a)) * (pos.getY(b) - pos.getY(a)),
+        ) / 2;
+    }
+    expect(area).toBeCloseTo(100 - 16, 6);
   });
 });

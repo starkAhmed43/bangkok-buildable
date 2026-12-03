@@ -174,4 +174,5 @@ export interface RulePlane {
   label: string;
   kind: 'setback' | 'height' | 'clearance';
   polygon: [number, number, number][]; // local metres, x east, y north, z up
+  holes?: [number, number, number][][]; // rings cut out of the polygon
 }

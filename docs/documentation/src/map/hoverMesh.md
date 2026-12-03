@@ -8,7 +8,7 @@ Draws what the panel points at, on top of the 3D scene.
 1. It finds the planes of `result.planes` whose ids are in `hover.planes`.
 2. For `hover.edge` it converts the plot edge to local metres (`toLocal` with `result.origin`). It draws a wall 15 m high on the edge and a band 3 m wide on the ground.
 3. For each setback plane, when the edge is known, it also draws the ground strip between the plot edge and the setback line.
-4. Each plane draws with 60% fill and a line loop. A setback plane takes the edge colour. Height and clearance planes keep their `PLANE_STYLE` colour.
+4. Each plane draws with 60% fill and its outline (`planeOutlines`: the holes when it has any, else the polygon). A setback plane takes the edge colour. Height and clearance planes keep their `PLANE_STYLE` colour.
 5. For `hover.slice` it extrudes that envelope slice in yellow, without shadows.
 6. All materials have `depthTest: false` and a high `renderOrder`, so nothing hides them. They go to group `hover`, the last group.
 7. While a plane shows, `dimPlanes(true)` fades the other planes.

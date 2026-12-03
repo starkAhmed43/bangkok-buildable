@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { toLocal } from '../engine/geo';
 import type { EngineResult, LngLat } from '../types';
 import { BRAND, PLANE_STYLE } from '../ui/tokens';
-import { dimPlanes, planeGeometry } from './envelopeMesh';
+import { dimPlanes, planeGeometry, planeOutlines } from './envelopeMesh';
 import type { Hover } from './highlight';
 import { meshable, shapesOf, solid } from './shape';
 import { threeLayer } from './threeLayer';
@@ -85,7 +85,8 @@ export function showHover(result: EngineResult | null, hover: Hover | null, plot
         ? toLocal(result.origin, [plot[hover.edge], plot[(hover.edge + 1) % plot.length]])
         : null;
     if (ends) objects.push(...edgeMeshes(ends[0], ends[1], color));
-    for (const { kind, polygon: pts } of planes) {
+    for (const plane of planes) {
+      const { kind, polygon: pts } = plane;
       if (!meshable(pts)) continue;
       // The setback strip: the ground between the plot edge and the setback line.
       if (kind === 'setback' && ends)
@@ -101,10 +102,10 @@ export function showHover(result: EngineResult | null, hover: Hover | null, plot
           ),
         );
       const c = kind === 'setback' ? color : PLANE_STYLE[kind].color;
-      const mesh = new THREE.Mesh(planeGeometry(pts), overlay(c, 0.6));
+      const mesh = new THREE.Mesh(planeGeometry(plane), overlay(c, 0.6));
       mesh.add(
-        new THREE.LineLoop(
-          new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(...p))),
+        ...planeOutlines(
+          plane,
           cached(
             `line ${c}`,
             () => new THREE.LineBasicMaterial({ color: c, transparent: true, depthTest: false }),

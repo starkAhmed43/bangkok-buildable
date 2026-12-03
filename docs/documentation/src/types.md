@@ -17,7 +17,7 @@ Shared types for the engine and the UI. They define what goes into the engine an
 | `FloorSlice`, `DesignFloor`, `FloorUse` | Floor rings with heights. A design floor adds use, area and core. |
 | `Design`, `DesignParam` | A concept design: kind, summary, sliders, floors, metrics, checks, pass, binding check. |
 | `BonusOption`, `WhatIf` | A FAR bonus option, and a change the user can apply. |
-| `RuleRow`, `RulePlane` | A Rules tab row, and a see-through plane (setback, height, clearance) in local metres. |
+| `RuleRow`, `RulePlane` | A Rules tab row, and a see-through plane (setback, height, clearance) in local metres. A plane can have `holes`: the clearance plane is the plot ring with the inner 6 m rings as holes. |
 
 ## Rules and decisions
 - Decision 36: the request and reply cross the worker boundary, so the types hold plain data.

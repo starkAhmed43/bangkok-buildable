@@ -661,18 +661,18 @@ function buildPlanes(
     }
   });
   if (variant.clearance) {
+    // The strip kept clear: the plot minus every inner ring. The inner rings are the holes.
     const inner = cut(
       ring,
       edges.map((e) => band(e.a, e.b, CLEARANCE_M.value)),
     );
-    const outer = inner.sort((a, b) => ringsArea([b]) - ringsArea([a]))[0];
-    if (outer)
-      planes.push({
-        id: 'clearance',
-        label: 'High-rise clearance: 6 m from plot lines and roads',
-        kind: 'clearance',
-        polygon: outer.map(([x, y]) => [x, y, 0]),
-      });
+    planes.push({
+      id: 'clearance',
+      label: 'High-rise clearance: 6 m from plot lines and roads',
+      kind: 'clearance',
+      polygon: ring.map(([x, y]) => [x, y, 0]),
+      ...(inner.length && { holes: inner.map((r) => r.map(([x, y]) => [x, y, 0])) }),
+    });
   }
   return planes;
 }

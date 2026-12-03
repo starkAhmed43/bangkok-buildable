@@ -20,7 +20,7 @@ The engine entry point. It turns an `EngineInput` (plot, zone, building type, fr
 8. `chooseVariant` builds designs only for variants within 0.5% of the largest mass, and for the best variant below 23 m. It shows the variant whose best passing design has the most usable floor area. A tie goes to the taller envelope. With no passing design, the best of any kind decides (O14, decision 45).
 9. Binding rule: switch off each group in turn (`evaluate`) and take the one that adds the most floor area. If the design already reaches the FAR limit, FAR binds (O17, O45).
 10. Checks on the envelope mass: FAR, OSR, open space on plot, open space on largest floor (residential), access (only for 23 m or more, or 10,000 m² or more, O38) and use condition (`landUseCheck`).
-11. Notes, `buildPlanes` (setback, height and clearance planes; a water edge gets a setback plane and no height plane), `buildRows`, what-ifs and `bindingCard` (it also gets `widestSetbackRow`, so a water edge can lead the card).
+11. Notes, `buildPlanes` (setback, height and clearance planes; a water edge gets a setback plane and no height plane; the clearance plane is the plot ring at z = 0 with every inner 6 m ring as a hole, decision 58), `buildRows`, what-ifs and `bindingCard` (it also gets `widestSetbackRow`, so a water edge can lead the card).
 
 ## Rules and decisions
 | Source | Use |
@@ -30,6 +30,7 @@ The engine entry point. It turns an `EngineInput` (plot, zone, building type, fr
 | MR 33 ข้อ 2, 4, 5, 6 | Access, clearance, FAR cap, open space. |
 | MR 55 ข้อ 33, 41, 42, 50 | Open space, road setback, water setback, side distance. |
 | Decision 45; O14, O16, O17 | Variant choice, mass, binding rule. |
+| Decision 58 | The clearance plane is the 6 m strip (plot minus inner rings). |
 | O3, O9, O25, O28, O38-O41, O45, O49, O55, O64 | See decisions.md. |
 
 ## Used by and uses
