@@ -9,7 +9,7 @@ The root component. It holds all app state and connects the map, the data loader
 2. When the plot or `attempt` changes, it dynamically imports `siteData.ts` and runs `loadSite`. The result goes to `site`. Edits to frontages carry over through `edits`.
 3. When `site.zone` exists, it calls `runEngine` with the plot, zone, type, frontages, water edges, rail distance (m), bonuses and design parameters. A stale answer is ignored. The rail note is added to the notes.
 4. Errors go through `plainError`. Technical fetch errors become `MAP_DATA_FAILED`. On that error, the browser `online` event retries.
-5. After the first plot, it loads `scene3d` and adds the three.js layer. Effects then call `showEnvelope` (faint when a design shows) and `showDesign` (with failing floors and the picked floor).
+5. After the first plot, it loads `scene3d` and adds the three.js layer. Effects then call `showEnvelope` and `showDesign` (with failing floors and the picked floor). On the Envelope tab the design is hidden (`showDesign(null, ...)`) and the envelope is drawn at full strength. On the other tabs the envelope is faint when a design shows. `tab` follows `Panel` through `onTab`. `kinds` starts as the height plane only.
 6. With shadows on, it hides the flat map buildings, loads cells within 400 m, builds context meshes and sets the sun from `sunPosition` at the plot centroid. A build error keeps the flat buildings and sets `shadowError`.
 7. Once a result exists for a new plot, it picks `cameraBearing` and frames the plot. A change of sheet height frames it again.
 8. Other effects: show the platform ring, hide buildings under the plot, toggle construction rail.

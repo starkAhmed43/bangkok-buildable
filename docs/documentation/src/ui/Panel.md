@@ -3,7 +3,7 @@ The right-hand panel on desktop and the bottom sheet on a phone. It holds the fo
 
 ## Inputs and outputs
 - Default export `Panel(props: PanelProps)`. Exported type `SheetHeight` ('peek' | 'middle' | 'full').
-- `PanelProps`: `site`, `envelope`, `designs` (props for each tab), `result`, `busy`, `status`, `onSheet`, `error`, `onRetry`.
+- `PanelProps`: `site`, `envelope`, `designs` (props for each tab), `result`, `busy`, `status`, `onSheet`, `onTab`, `error`, `onRetry`.
 
 ## How it works
 1. `Sheet` wraps the content. A handle button changes the height. A tap or Enter steps peek, middle, full, peek. A drag of 24 px or more moves one step up or down. `onSheet` reports each change so the map can reframe.
@@ -13,7 +13,7 @@ The right-hand panel on desktop and the bottom sheet on a phone. It holds the fo
 5. The Designs code loads lazily. It starts to load when the first result exists.
 6. A zone other than ย.10 shows a "Preview only" callout above the tabs.
 7. When a plot exists, `Panel` loads `src/data/ordinances.ts` with a dynamic `import()` and shows one "Special control area" callout for each ordinance area the plot touches, in the same style as "Preview only". It reads "Special control area: <name> ordinance, B.E. <year> (<Thai short name>). This area may have its own height or use limits. The tool does not check them. Check with the BMA." The retail ordinance (2548) has a one-line callout only for the retail and mixed-use types. If the file fails to load, a short note says the tool does not check these areas. The result stays. A new plot keeps the last callouts until its own answer arrives, and a stale answer is ignored. The callouts clear only when the plot is removed.
-8. A tab change clears the map highlight (`HoverContext`).
+8. A tab change clears the map highlight (`HoverContext`) and calls `onTab(id)`, so `App` can choose what the map shows.
 9. A new plot scrolls the tab body to the top. A sample or an Apply moves focus to the hidden "Plot results" heading.
 
 ## Rules and decisions

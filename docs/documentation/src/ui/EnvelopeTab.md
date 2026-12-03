@@ -8,7 +8,7 @@ The Envelope tab. It explains the mode of the envelope, lets the user toggle rul
 
 ## How it works
 1. A lead line shows by mode: high-rise, low-rise or none. A zone with FAR 0 shows "This zone allows no private building under the plan."
-2. "Rule surfaces" has one checkbox per plane kind, with the colour from `PLANE_STYLE`.
+2. "Rule surfaces" has one checkbox per plane kind, with the colour from `PLANE_STYLE`. `App` starts with only the height plane checked.
 3. "Sun and shadows" renders `ShadowControls`.
 4. "Floors" shows a table of each envelope slice: floor number, height range (m) and area (m²). The area is the sum of the ring areas of the slice (`ringArea`, shoelace formula). The note gives `envelopeUsableM2`. A mouse over a row, or focus on the button in its floor-number cell ("Show floor N on the map"), highlights that slice on the map. The button does nothing on click. Focus keeps the highlight.
 

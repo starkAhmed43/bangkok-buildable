@@ -22,7 +22,7 @@ import { WaterContext } from './ui/Frontages';
 import { HoverContext } from './ui/hover';
 import MapView, { type MapHandle } from './ui/MapView';
 import Panel, { type SheetHeight } from './ui/Panel';
-import { PLANE_KINDS, SHEET } from './ui/tokens';
+import { type PLANE_KINDS, SHEET } from './ui/tokens';
 
 type Scene = typeof import('./map/scene3d');
 type PlaneKind = (typeof PLANE_KINDS)[number];
@@ -63,7 +63,8 @@ export default function App() {
   const [scene, setScene] = useState<Scene | null>(null);
   const edits = useRef<Edits | null>(null);
   const tilted = useRef(false);
-  const [kinds, setKinds] = useState<ReadonlySet<PlaneKind>>(new Set(PLANE_KINDS));
+  const [kinds, setKinds] = useState<ReadonlySet<PlaneKind>>(new Set<PlaneKind>(['height']));
+  const [tab, setTab] = useState('site');
   const [construction, setConstruction] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [designParams, setDesignParams] = useState<Record<string, Record<string, number>>>({});
@@ -194,12 +195,14 @@ export default function App() {
       setScene(s);
     });
   }, [plot, scene]);
+  // The Envelope tab shows the envelope alone. The other tabs show the design inside a faint envelope.
+  const designShown = tab !== 'envelope' && design !== null;
   useEffect(() => {
-    scene?.showEnvelope(result, kinds, design !== null);
-  }, [scene, result, kinds, design]);
+    scene?.showEnvelope(result, kinds, designShown);
+  }, [scene, result, kinds, designShown]);
   useEffect(() => {
-    scene?.showDesign(design, failing, picked);
-  }, [scene, design, failing, picked]);
+    scene?.showDesign(tab === 'envelope' ? null : design, failing, picked);
+  }, [scene, design, failing, picked, tab]);
   // A new or cleared plot drops the highlight, so none stays on a plot that is gone.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the plot triggers it
   useEffect(() => setHover(null), [plot]);
@@ -356,6 +359,7 @@ export default function App() {
                   : null
             }
             onSheet={setSheet}
+            onTab={setTab}
             error={error}
             onRetry={() => setAttempt((n) => n + 1)}
             site={{

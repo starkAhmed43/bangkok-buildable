@@ -33,6 +33,8 @@ export interface PanelProps {
   /** One line that names the pending work, or null. */
   status: string | null;
   onSheet: (h: SheetHeight) => void;
+  /** The id of the tab that became active. */
+  onTab: (tab: string) => void;
   error?: string;
   onRetry: () => void;
 }
@@ -105,6 +107,7 @@ export default function Panel({
   busy,
   status,
   onSheet,
+  onTab,
   error,
   onRetry,
 }: PanelProps) {
@@ -191,6 +194,7 @@ export default function Panel({
           onValueChange={(next) => {
             setHover(null);
             setTab(next);
+            onTab(next);
           }}
           className="tabs-root"
           ref={tabsRoot}
