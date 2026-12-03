@@ -40,8 +40,51 @@ select {
 }
 
 .app {
+  position: relative;
   display: flex;
   height: 100%;
+}
+/* Map key: a MapLibre control in the bottom right. It stacks above the attribution, so they never overlap. */
+.maplibregl-ctrl.map-key-host {
+  pointer-events: none;
+}
+.map-key {
+  max-width: min(22rem, calc(100vw - var(--panel-w, 400px) - 2 * var(--s-3)));
+  margin-bottom: var(--s-1);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: var(--shadow-1);
+  font-size: var(--t-xs);
+  line-height: 1.4;
+}
+.map-key p {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+.map-key .hint {
+  margin-top: var(--s-1);
+  color: var(--muted);
+}
+.map-key .zone-swatch {
+  flex: none;
+  width: 20px;
+  height: 10px;
+  margin-top: 3px;
+  border: 1.5px solid var(--zone);
+  background: color-mix(in srgb, var(--zone) 30%, transparent);
+}
+.map-key .touch {
+  display: none;
+}
+@media (pointer: coarse) {
+  .map-key .touch {
+    display: inline;
+  }
+  .map-key .mouse {
+    display: none;
+  }
 }
 .map {
   flex: 1;
@@ -217,6 +260,9 @@ h2.sub {
   margin: var(--s-2) var(--s-4) 0;
   border-left: 4px solid var(--warn);
   font-weight: 600;
+}
+.ordinance-note {
+  margin: var(--s-2) var(--s-4) 0;
 }
 .draw-status {
   margin: var(--s-2) 0;
@@ -641,6 +687,14 @@ h2.sub + .empty-note {
   padding: 4px var(--s-2) 4px 0;
   border-bottom: 1px solid var(--line);
 }
+.floors .floor-btn {
+  min-width: 2rem;
+  padding: 0 var(--s-1);
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline dotted;
+}
 .floors th {
   color: var(--muted);
   font-weight: 600;
@@ -933,6 +987,13 @@ h2.sub + .empty-note {
     position: fixed;
     inset: 0;
   }
+  .map-key {
+    max-width: calc(100vw - 2 * var(--s-2));
+  }
+  /* The key shows only at the low sheet height. Higher sheets would cover it or float over the panel. */
+  .app:has(.panel:not([data-sheet="peek"])) .map-key-host {
+    display: none;
+  }
   .maplibregl-ctrl-bottom-left,
   .maplibregl-ctrl-bottom-right {
     margin-bottom: var(--sheet-peek, max(40dvh, 18rem));
@@ -976,6 +1037,9 @@ h2.sub + .empty-note {
     padding: var(--s-3);
   }
   .callout.preview {
+    margin: var(--s-1) var(--s-3) 0;
+  }
+  .ordinance-note {
     margin: var(--s-1) var(--s-3) 0;
   }
   .error-block {

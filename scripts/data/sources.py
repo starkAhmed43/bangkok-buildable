@@ -46,6 +46,7 @@ def main() -> None:
     date, date_from = pbf_date()
     pages = list((c.RAW / "bma").glob("layer1_*.geojson"))
     planned = list((c.RAW / "bma").glob("layer4_*.geojson"))
+    ordinances = list((c.RAW / "bma").glob("layer2_*.geojson"))
     sources = {
         "overture": {"release": (c.CACHE / "overture-release.txt").read_text().strip()},
         "osm": {"file": PBF.name, "date": date, "date_from": date_from, "sha256": sha256(PBF)},
@@ -56,6 +57,7 @@ def main() -> None:
         },
         "bma": {"fetched": utc(min(p.stat().st_mtime for p in pages))},
         "bma_planned_roads": {"fetched": utc(min(p.stat().st_mtime for p in planned))},
+        "bma_ordinances": {"fetched": utc(min(p.stat().st_mtime for p in ordinances))},
         "counts": {
             "zoning": count(c.PUBLIC / "zoning.geojson"),
             "y10_areas": count(c.PUBLIC / "y10-areas.geojson"),
@@ -63,6 +65,7 @@ def main() -> None:
             "roads": count(c.CACHE / "roads.gpkg"),
             "rail": count(c.PUBLIC / "rail.geojson"),
             "planned_roads": count(c.PUBLIC / "planned-roads.geojson"),
+            "ordinances": count(c.PUBLIC / "ordinances.geojson"),
             "platforms": count(c.PUBLIC / "platforms.geojson"),
             "cells": len(json.loads((c.PUBLIC / "cells/index.json").read_text())),
         },

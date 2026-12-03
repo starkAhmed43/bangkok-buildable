@@ -1,6 +1,8 @@
 import { Target } from 'lucide-react';
+import { ruleHover } from '../map/highlight';
 import type { EngineResult, WhatIf } from '../types';
 import { num } from './format';
+import { useHoverProps } from './hover';
 
 interface Props {
   result: EngineResult;
@@ -9,9 +11,14 @@ interface Props {
 
 export default function BindingCard({ result, onApply }: Props) {
   const { binding, whatIfs } = result;
+  const { props: hoverProps } = useHoverProps();
   if (!binding) return null;
   return (
-    <section className="binding-card" aria-labelledby="binding-title">
+    <section
+      className="binding-card"
+      aria-labelledby="binding-title"
+      {...hoverProps(ruleHover(binding.ruleId, result.planes))}
+    >
       <p className="eyebrow">
         <Target size={14} aria-hidden /> Limiting rule
       </p>

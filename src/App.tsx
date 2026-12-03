@@ -3,12 +3,23 @@ import { getBuildings, loadAround, MAP_DATA_FAILED, onBuildings } from './data/c
 import type { Platform } from './data/rail';
 import type { SamplePlot } from './data/samples';
 import { runEngine } from './engine/client';
-import { deriveEdits, type Edits } from './engine/edits';
+import { deriveEdits, type Edits, remapWater } from './engine/edits';
 import { MAX_VERTICES, simplifyPlot } from './engine/plot';
 import { cameraBearing } from './map/frame';
+import { describeHover, type Hover } from './map/highlight';
 import { bangkokAt, sunPosition } from './map/sun';
 import { FAR_CAP } from './rules/y10';
-import type { BuildingType, EngineResult, LngLat, RoadFrontage, WhatIf, ZoneInfo } from './types';
+import type {
+  BuildingType,
+  EngineResult,
+  LngLat,
+  RoadFrontage,
+  WaterEdge,
+  WhatIf,
+  ZoneInfo,
+} from './types';
+import { WaterContext } from './ui/Frontages';
+import { HoverContext } from './ui/hover';
 import MapView, { type MapHandle } from './ui/MapView';
 import Panel, { type SheetHeight } from './ui/Panel';
 import { PLANE_KINDS, SHEET } from './ui/tokens';
@@ -56,9 +67,15 @@ export default function App() {
   const [construction, setConstruction] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [designParams, setDesignParams] = useState<Record<string, Record<string, number>>>({});
+  const [waterEdges, setWaterEdges] = useState<WaterEdge[]>([]);
+  const [waterLost, setWaterLost] = useState(false);
+  const waterRef = useRef(waterEdges);
+  waterRef.current = waterEdges;
+  const lastPlot = useRef<LngLat[] | null>(null);
   const [bonuses, setBonuses] = useState<Record<string, number>>({});
   const [failing, setFailing] = useState<ReadonlySet<number>>(new Set());
   const [picked, setPicked] = useState<number | null>(null);
+  const [hover, setHover] = useState<Hover | null>(null);
   const [shadowsOn, setShadowsOn] = useState(false);
   const [shadowError, setShadowError] = useState<string>();
   const [sheet, setSheet] = useState<SheetHeight>('peek');
@@ -74,7 +91,17 @@ export default function App() {
     const over = simple && simple.length > MAX_VERTICES;
     setTooMany(over ? simple.length : undefined);
     if (ring) setDrawing(false);
-    setPlot(over ? null : simple);
+    const next = over ? null : simple;
+    // Edge numbers mean nothing on a plot with another corner count, so water edges follow their geometry.
+    const prev = lastPlot.current;
+    lastPlot.current = next;
+    if ((next?.length ?? 0) !== (prev?.length ?? 0)) {
+      const water = waterRef.current;
+      setWaterEdges(prev && next ? remapWater(prev, water, next) : []);
+      // A water edge that matches no new edge is lost. A cleared plot is not a loss.
+      setWaterLost(prev && next ? water.some((e) => !remapWater(prev, [e], next).length) : false);
+    }
+    setPlot(next);
     setDesignParams({});
   }, []);
   const changeType = (type: BuildingType) => {
@@ -132,6 +159,7 @@ export default function App() {
       zone: site.zone,
       buildingType,
       frontages: site.frontages,
+      waterEdges,
       railDistanceM: site.platform?.distanceM ?? null,
       bonuses: Object.entries(bonuses)
         .filter(([, amount]) => amount > 0)
@@ -155,7 +183,7 @@ export default function App() {
     return () => {
       current = false;
     };
-  }, [plot, site, buildingType, bonuses, designParams, attempt]);
+  }, [plot, site, buildingType, waterEdges, bonuses, designParams, attempt]);
 
   const design = result?.designs.find((d) => d.id === selected) ?? result?.designs[0] ?? null;
   // Load three.js once the first plot exists. The map and panel show without it.
@@ -172,6 +200,12 @@ export default function App() {
   useEffect(() => {
     scene?.showDesign(design, failing, picked);
   }, [scene, design, failing, picked]);
+  // A new or cleared plot drops the highlight, so none stays on a plot that is gone.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the plot triggers it
+  useEffect(() => setHover(null), [plot]);
+  useEffect(() => {
+    scene?.showHover(result, hover, plot);
+  }, [scene, result, hover, plot]);
   const floorsKey = design ? `${design.id}:${design.floors.length}` : '';
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new floor list makes the old pick meaningless
   useEffect(() => setPicked(null), [floorsKey]);
@@ -228,6 +262,8 @@ export default function App() {
 
   const showSample = (sample: SamplePlot) => {
     changeType(sample.buildingType);
+    setWaterEdges([]);
+    setWaterLost(false);
     edits.current = null;
     tilted.current = false;
     bearing.current = null;
@@ -289,92 +325,106 @@ export default function App() {
   }, [construction]);
 
   return (
-    <main className="app">
-      <MapView onPlot={changePlot} handle={handle} onReady={() => setMapReady(true)} />
-      <Panel
-        result={result}
-        busy={loading || computing}
-        status={
-          loading
-            ? 'Loading zone and road data…'
-            : computing
-              ? result
-                ? 'Updating designs…'
-                : 'Working out the rules…'
-              : null
-        }
-        onSheet={setSheet}
-        error={error}
-        onRetry={() => setAttempt((n) => n + 1)}
-        site={{
-          plot,
-          buildingType,
-          onBuildingType: changeType,
-          zone: site?.zone ?? null,
-          warning: site?.warning,
-          noRoadData: site?.noRoadData ?? false,
-          roadsFailed: site?.roadsFailed ?? false,
-          railNote: site?.railNote,
-          onRetry: () => setAttempt((n) => n + 1),
-          mapReady,
-          drawing,
-          frontages: site?.frontages ?? [],
-          onFrontages: (frontages) => {
-            if (plot && site) edits.current = deriveEdits(plot, site.detected, frontages);
-            setSite((s) => s && { ...s, frontages });
-          },
-          onHover: (edge) =>
-            handle.current?.highlight(
-              plot && edge !== null ? [plot[edge], plot[(edge + 1) % plot.length]] : null,
-            ),
-          loading,
-          error,
-          tooMany,
-          platform: site?.platform ?? null,
-          construction,
-          onConstruction: setConstruction,
-          result,
-          onDraw: () => {
-            setDrawing(true);
-            handle.current?.start();
-          },
-          onClear: () => {
-            setDrawing(false);
-            handle.current?.clear();
-          },
-          onSample: loadSample,
-        }}
-        envelope={{
-          zone: site?.zone ?? null,
-          kinds,
-          onKinds: setKinds,
-          shadows: {
-            on: shadowsOn,
-            onChange: setShadowsOn,
-            date: sunDate,
-            onDate: setSunDate,
-            lat,
-            lng,
-            error: shadowError,
+    <HoverContext.Provider value={setHover}>
+      <WaterContext.Provider
+        value={{
+          edges: waterEdges,
+          lost: waterLost,
+          onChange: (next) => {
+            if (next.length > waterEdges.length) setWaterLost(false);
+            setWaterEdges(next);
           },
         }}
-        designs={{
-          farLimit: Math.min((site?.zone?.far ?? 0) + (result?.bonusFar ?? 0), FAR_CAP.value),
-          selected: design?.id ?? null,
-          onSelect: (id) => {
-            setSelected(id);
-            setPicked(null);
-          },
-          onParam: (id, param, value) =>
-            setDesignParams((p) => ({ ...p, [id]: { ...p[id], [param]: value } })),
-          onApply: applyWhatIf,
-          bonuses,
-          onBonus: (id, amount) => setBonuses((b) => ({ ...b, [id]: amount })),
-          onFailing,
-          picked,
-          onPick: setPicked,
-        }}
-      />
-    </main>
+      >
+        <main className="app">
+          <MapView
+            onPlot={changePlot}
+            handle={handle}
+            onReady={() => setMapReady(true)}
+            highlight={describeHover(hover)}
+          />
+          <Panel
+            result={result}
+            busy={loading || computing}
+            status={
+              loading
+                ? 'Loading zone and road data…'
+                : computing
+                  ? result
+                    ? 'Updating designs…'
+                    : 'Working out the rules…'
+                  : null
+            }
+            onSheet={setSheet}
+            error={error}
+            onRetry={() => setAttempt((n) => n + 1)}
+            site={{
+              plot,
+              buildingType,
+              onBuildingType: changeType,
+              zone: site?.zone ?? null,
+              warning: site?.warning,
+              noRoadData: site?.noRoadData ?? false,
+              roadsFailed: site?.roadsFailed ?? false,
+              railNote: site?.railNote,
+              onRetry: () => setAttempt((n) => n + 1),
+              mapReady,
+              drawing,
+              frontages: site?.frontages ?? [],
+              onFrontages: (frontages) => {
+                if (plot && site) edits.current = deriveEdits(plot, site.detected, frontages);
+                setSite((s) => s && { ...s, frontages });
+              },
+              loading,
+              error,
+              tooMany,
+              platform: site?.platform ?? null,
+              construction,
+              onConstruction: setConstruction,
+              result,
+              onDraw: () => {
+                setDrawing(true);
+                handle.current?.start();
+              },
+              onClear: () => {
+                setDrawing(false);
+                handle.current?.clear();
+              },
+              onSample: loadSample,
+            }}
+            envelope={{
+              zone: site?.zone ?? null,
+              kinds,
+              onKinds: setKinds,
+              shadows: {
+                on: shadowsOn,
+                onChange: setShadowsOn,
+                date: sunDate,
+                onDate: setSunDate,
+                lat,
+                lng,
+                error: shadowError,
+              },
+            }}
+            designs={{
+              farLimit: Math.min((site?.zone?.far ?? 0) + (result?.bonusFar ?? 0), FAR_CAP.value),
+              selected: design?.id ?? null,
+              onSelect: (id) => {
+                setSelected(id);
+                setPicked(null);
+              },
+              onParam: (id, param, value) =>
+                setDesignParams((p) => ({ ...p, [id]: { ...p[id], [param]: value } })),
+              onApply: applyWhatIf,
+              bonuses,
+              onBonus: (id, amount) => setBonuses((b) => ({ ...b, [id]: amount })),
+              onFailing,
+              picked,
+              onPick: setPicked,
+            }}
+          />
+        </main>
+      </WaterContext.Provider>
+    </HoverContext.Provider>
   );
 }

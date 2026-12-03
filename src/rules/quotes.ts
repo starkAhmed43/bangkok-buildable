@@ -111,6 +111,27 @@ export const QUOTES = {
     th: '… อาคารที่สูงเกินสองชั้นหรือเกิน 8 เมตร ห้องแถว ตึกแถว บ้านแถว อาคารพาณิชย์ โรงงาน อาคารสาธารณะ ป้ายหรือสิ่งที่สร้างขึ้นสำหรับติดหรือตั้งป้าย หรือคลังสินค้า ที่ก่อสร้างหรือดัดแปลงใกล้ถนนสาธารณะ …',
     en: 'The strip rules cover a building above 2 floors or 8 m, and the listed types. Our reading: a lower building on a road of 6 m or more has no setback in this clause.',
   },
+  waterNarrow: {
+    title: 'Water setback, channel under 10 m',
+    titleTh: 'ระยะร่นจากแหล่งน้ำสาธารณะ กว้างน้อยกว่า 10 เมตร',
+    clause: 'MR 55 ข้อ 42',
+    th: 'อาคารที่ก่อสร้างหรือดัดแปลงใกล้แหล่งน้ำสาธารณะ เช่น แม่น้ำ คู คลอง ลำราง หรือลำกระโดง ถ้าแหล่งน้ำสาธารณะนั้นมีความกว้างน้อยกว่า 10 เมตร ต้องร่นแนวอาคารให้ห่างจากเขตแหล่งน้ำสาธารณะนั้นไม่น้อยกว่า 3 เมตร',
+    en: 'A building near public water such as a river, ditch or canal must keep its building line at least 3 m from the water boundary when the water is narrower than 10 m. Our reading: the plot edge stands in for the water boundary, the rule applies at any building height, and the tool uses the width you enter.',
+  },
+  waterWide: {
+    title: 'Water setback, channel 10 m or wider',
+    titleTh: 'ระยะร่นจากแหล่งน้ำสาธารณะ กว้างตั้งแต่ 10 เมตรขึ้นไป',
+    clause: 'MR 55 ข้อ 42',
+    th: '… แต่ถ้าแหล่งน้ำสาธารณะนั้นมีความกว้างตั้งแต่ 10 เมตรขึ้นไป ต้องร่นแนวอาคารให้ห่างจากเขตแหล่งน้ำสาธารณะนั้นไม่น้อยกว่า 6 เมตร',
+    en: 'If the public water is 10 m wide or more, the building line is at least 6 m from the water boundary. Our reading: the plot edge stands in for the water boundary, and the rule applies at any building height.',
+  },
+  waterLarge: {
+    title: 'Water setback, lake, marsh or sea',
+    titleTh: 'ระยะร่นจากแหล่งน้ำสาธารณะขนาดใหญ่',
+    clause: 'MR 55 ข้อ 42',
+    th: 'สำหรับอาคารที่ก่อสร้างหรือดัดแปลงใกล้แหล่งน้ำสาธารณะขนาดใหญ่ เช่น บึง ทะเลสาบ หรือทะเล ต้องร่นแนวอาคารให้ห่างจากเขตแหล่งน้ำสาธารณะนั้นไม่น้อยกว่า 12 เมตร',
+    en: 'A building near large public water such as a marsh, lake or sea must keep its building line at least 12 m from the water boundary. Our reading: the plot edge stands in for the water boundary, and the rule applies at any building height. The clause then exempts bridges, dams, fences, drains, piers, signs, boat yards and open car parking. They do not change the building envelope.',
+  },
   height: {
     title: 'Height plane',
     titleTh: 'ความสูงเทียบกับระยะราบจากถนน',
@@ -152,6 +173,13 @@ export const QUOTES = {
     clause: 'MR 33 ข้อ 4',
     th: 'ส่วนที่เป็นขอบเขตนอกสุดของอาคารสูงหรืออาคารขนาดใหญ่พิเศษไม่ว่าจะอยู่ระดับเหนือพื้นดินหรือต่ำกว่าระดับพื้นดินต้องห่างจากเขตที่ดินของผู้อื่นหรือถนนสาธารณะไม่น้อยกว่า 6.00 เมตร ทั้งนี้ ไม่รวมถึงส่วนที่เป็นฐานรากของอาคาร',
     en: 'The outer edge of a high-rise or extra-large building, above or below ground, is at least 6.00 m from other land or a public road. Foundations do not count.',
+  },
+  fireRoad: {
+    title: 'Fire road',
+    titleTh: 'ถนนสำหรับรถดับเพลิง',
+    clause: 'MR 33 ข้อ 3',
+    th: 'อาคารสูงหรืออาคารขนาดใหญ่พิเศษต้องจัดให้มีถนนที่มีผิวจราจรกว้างไม่น้อยกว่า 6.00 เมตร ที่ปราศจากสิ่งปกคลุมโดยรอบอาคาร เพื่อให้รถดับเพลิงสามารถเข้าออกได้โดยสะดวก',
+    en: 'A high-rise or extra-large building needs a road with a surface at least 6.00 m wide, free of cover, all round the building, so that fire engines can enter and leave easily. Our reading: the 6 m clearance strip leaves room for this road. The tool does not check the road surface.',
   },
   access: {
     title: 'Access frontage',

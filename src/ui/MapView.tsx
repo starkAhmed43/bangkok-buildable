@@ -1,13 +1,15 @@
 import type { LineString, Point, Polygon } from 'geojson';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { type MutableRefObject, useEffect, useRef } from 'react';
+import { type MutableRefObject, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getBuildings, loadView, onBuildings } from '../data/cells';
 import type { PlotDraw } from '../map/draw';
 import { cameraFor, FRAME_PITCH, MAX_FRAME_ZOOM } from '../map/frame';
 import { withoutOverlap } from '../map/overlap';
 import type { LngLat } from '../types';
-import { PANEL_W, PHONE_MAX_W, SHEET } from './tokens';
+import MapKey from './MapKey';
+import { BRAND, PANEL_W, PHONE_MAX_W, SHEET, ZONE_FILL_OPACITY } from './tokens';
 
 // Vite must bundle the worker with its shared chunk, so pass its URL explicitly.
 maplibregl.setWorkerUrl(workerUrl);
@@ -29,8 +31,6 @@ export interface MapHandle extends PlotDraw {
   ): void;
   /** Add the three.js layer below the drawing layers. Does nothing if it is there. */
   add3d(layer: maplibregl.CustomLayerInterface): void;
-  /** Mark one plot edge on the map. Null removes the mark. */
-  highlight(edge: [LngLat, LngLat] | null): void;
   /** Draw a 500 m ring around a rail platform. Null removes it. */
   setRing(platform: Point | LineString | Polygon | null): void;
   /** Show rail lines under construction. */
@@ -42,11 +42,12 @@ export interface MapHandle extends PlotDraw {
 }
 
 const ATTRIBUTION =
-  'Buildings: Overture Maps Foundation, Google Open Buildings · Roads and rail: © OpenStreetMap contributors · Zoning: Bangkok Metropolitan Administration';
-const ZONE_COLOR = '#b5651d';
+  'Buildings: Overture Maps Foundation, Google Open Buildings · Roads and rail: © OpenStreetMap contributors · Zoning and control areas: Bangkok Metropolitan Administration';
+const ZONE_COLOR = BRAND.zone;
 const RAIL_COLOR = '#c0392b';
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 const RING_M = 500;
+const TEST = new URLSearchParams(location.search).has('test');
 /** Share of the free map width that the plot takes in the tilted view. */
 const PLOT_SHARE = { desktop: 0.3, phone: 0.6 };
 
@@ -55,14 +56,21 @@ interface Props {
   handle: MutableRefObject<MapHandle | null>;
   /** The map and its handle are ready. */
   onReady: () => void;
+  /** Test only: text for the `data-highlight` attribute. Shows with ?test in the URL. */
+  highlight?: string;
 }
 
-export default function MapView({ onPlot, handle, onReady }: Props) {
+export default function MapView({ onPlot, handle, onReady, highlight }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const onPlotRef = useRef(onPlot);
   onPlotRef.current = onPlot;
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
+  const [keyHost] = useState(() => {
+    const el = document.createElement('div');
+    el.className = 'maplibregl-ctrl map-key-host';
+    return el;
+  });
 
   useEffect(() => {
     let unsubscribe = () => {};
@@ -81,6 +89,8 @@ export default function MapView({ onPlot, handle, onReady }: Props) {
       new maplibregl.AttributionControl({ compact: true, customAttribution: ATTRIBUTION }),
       window.innerWidth <= PHONE_MAX_W ? 'top-right' : 'bottom-right',
     );
+    // Added after the attribution, so MapLibre stacks the key above it in the bottom right.
+    map.addControl({ onAdd: () => keyHost, onRemove: () => keyHost.remove() }, 'bottom-right');
     map.on('load', () => {
       // Start the compact attribution folded, so it shows as one small icon.
       if (window.innerWidth <= PHONE_MAX_W) {
@@ -96,7 +106,7 @@ export default function MapView({ onPlot, handle, onReady }: Props) {
         id: 'y10-fill',
         type: 'fill',
         source: 'y10',
-        paint: { 'fill-color': ZONE_COLOR, 'fill-opacity': 0.12 },
+        paint: { 'fill-color': ZONE_COLOR, 'fill-opacity': ZONE_FILL_OPACITY },
       });
       map.addLayer({
         id: 'y10-line',
@@ -151,19 +161,12 @@ export default function MapView({ onPlot, handle, onReady }: Props) {
       map.on('moveend', loadSeen);
       loadSeen();
 
-      map.addSource('edge', { type: 'geojson', data: EMPTY });
       map.addSource('ring', { type: 'geojson', data: EMPTY });
       map.addLayer({
         id: 'ring',
         type: 'line',
         source: 'ring',
         paint: { 'line-color': RAIL_COLOR, 'line-width': 2, 'line-dasharray': [3, 2] },
-      });
-      map.addLayer({
-        id: 'edge',
-        type: 'line',
-        source: 'edge',
-        paint: { 'line-color': '#e8871e', 'line-width': 6, 'line-opacity': 0.9 },
       });
       const set = (id: string, data: object) =>
         (map.getSource(id) as maplibregl.GeoJSONSource).setData(data as never);
@@ -262,17 +265,6 @@ export default function MapView({ onPlot, handle, onReady }: Props) {
             },
           );
         },
-        highlight: (edge) =>
-          set(
-            'edge',
-            edge
-              ? {
-                  type: 'Feature',
-                  properties: {},
-                  geometry: { type: 'LineString', coordinates: edge },
-                }
-              : EMPTY,
-          ),
         setRing: async (platform) => {
           if (platform) showRail();
           const { buffer } = platform ? await import('@turf/turf') : { buffer: null };
@@ -304,7 +296,12 @@ export default function MapView({ onPlot, handle, onReady }: Props) {
       handle.current = null;
       map.remove();
     };
-  }, [handle]);
+  }, [handle, keyHost]);
 
-  return <div ref={ref} className="map" />;
+  return (
+    <>
+      <div ref={ref} className="map" data-highlight={TEST ? (highlight ?? '') : undefined} />
+      {createPortal(<MapKey />, keyHost)}
+    </>
+  );
 }

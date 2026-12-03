@@ -1,4 +1,4 @@
-import type { BuildingType } from '../types';
+import type { BuildingType, WaterEdge } from '../types';
 
 export interface Rule<T> {
   value: T;
@@ -52,6 +52,9 @@ export const ACCESS = {
   clause: 'Access, MR 33 ข้อ 2',
 };
 export const HOTEL_ROOM_LIMIT = 80;
+/** An environmental impact assessment (EIA) is usually needed from this many homes or rooms. Not checked. */
+// Source: secondary sources; ONEP EIA announcement 2566 not read.
+export const EIA_UNITS = 80;
 export const RAIL_M = 500;
 export const RAIL_CLAUSE = 'Plan ข้อ 37';
 /** The envelope stops at this height, or when a floor is smaller than MIN_SLICE_M2. */
@@ -76,6 +79,18 @@ export function roadSetbackM(widthM: number, covered: boolean): number {
   if (!covered) return 0;
   if (widthM < 10) return Math.max(0, 6 - widthM / 2);
   return widthM <= 20 ? widthM / 10 : 2;
+}
+
+export const WATER_CLAUSE = 'Water setback, MR 55 ข้อ 42';
+/** MR 55 ข้อ 42: setback from public water, for a building of any height. */
+export const WATER_SETBACK_M = { channelNarrow: 3, channelWide: 6, large: 12, wideFromM: 10 };
+
+/** Setback from a water edge, in metres. A channel of 10 m or more counts as wide. */
+export function waterSetbackM(w: WaterEdge): number {
+  if (w.kind === 'large') return WATER_SETBACK_M.large;
+  return w.widthM < WATER_SETBACK_M.wideFromM
+    ? WATER_SETBACK_M.channelNarrow
+    : WATER_SETBACK_M.channelWide;
 }
 
 export interface UseCondition {

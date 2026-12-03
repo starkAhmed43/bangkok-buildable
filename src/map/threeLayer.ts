@@ -2,11 +2,17 @@ import * as maplibregl from 'maplibre-gl';
 import * as THREE from 'three';
 import type { LngLat } from '../types';
 
-export type GroupName = 'envelope' | 'planes' | 'design' | 'context';
-const GROUPS: GroupName[] = ['envelope', 'planes', 'design', 'context'];
+export type GroupName = 'envelope' | 'planes' | 'design' | 'context' | 'hover';
+const GROUPS: GroupName[] = ['envelope', 'planes', 'design', 'context', 'hover'];
 const SHADOW_RADIUS_M = 400;
+// three.js lights do not scale by pi, so a surface shows albedo * light / pi. A sunlit roof gets
+// about pi (ambient plus sun) and shows its own colour. A shaded face gets the ambient part and shows
+// mid grey. Every face keeps the ambient part, so no face turns darker as the sun climbs.
+const AMBIENT = 2;
+const SUN = 1.2;
+const SHADOW_OPACITY = 0.3;
 
-/** Swap the children of one group and free the old geometries. Materials stay shared. */
+/** Swap the children of one group and free the old geometries. Callers share or cache their materials, so these are not freed. */
 export function replaceGroup(group: THREE.Group, objects: THREE.Object3D[]) {
   for (const old of group.children) old.traverse((c) => (c as THREE.Mesh).geometry?.dispose());
   group.clear();
@@ -31,16 +37,16 @@ class ThreeLayer implements maplibregl.CustomLayerInterface {
     GroupName,
     THREE.Group
   >;
-  private sun = new THREE.DirectionalLight(0xffffff, 1.5);
+  private sun = new THREE.DirectionalLight(0xffffff, SUN);
   private ground = new THREE.Mesh(
     new THREE.PlaneGeometry(2 * SHADOW_RADIUS_M, 2 * SHADOW_RADIUS_M),
-    new THREE.ShadowMaterial({ opacity: 0.35 }),
+    new THREE.ShadowMaterial({ opacity: SHADOW_OPACITY }),
   );
   private shadows = false;
   private shadowsDirty = true;
 
   constructor() {
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.8), this.sun, this.sun.target);
+    this.scene.add(new THREE.AmbientLight(0xffffff, AMBIENT), this.sun, this.sun.target);
     this.scene.add(...Object.values(this.groups));
     this.sun.position.set(-50, -80, 120);
     const cam = this.sun.shadow.camera;
@@ -50,6 +56,8 @@ class ThreeLayer implements maplibregl.CustomLayerInterface {
     cam.far = 1500;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0005;
+    // Push the lookup off the surface in metres, so roofs and walls do not shade themselves.
+    this.sun.shadow.normalBias = 0.6;
     this.ground.receiveShadow = true;
     this.ground.visible = false;
     this.scene.add(this.ground);
@@ -70,7 +78,7 @@ class ThreeLayer implements maplibregl.CustomLayerInterface {
       Math.sin(altitudeRad) * 800,
     );
     const up = altitudeRad > 0;
-    this.sun.intensity = up ? 1.5 : 0;
+    this.sun.intensity = up ? SUN : 0;
     this.sun.castShadow = up && this.shadows;
     this.shadowsDirty = true;
     this.map?.triggerRepaint();

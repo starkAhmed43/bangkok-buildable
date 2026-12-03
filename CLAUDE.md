@@ -36,7 +36,7 @@ Hooks run Ruff, Biome and a type check on each commit. Tests run in CI.
 - Each slice splits into data, engine and UI tasks run by parallel implementers on separate files, then one integration pass.
 - Feature freeze Thu 3 Dec 23:00 IST. After it, fix bugs only.
 - Deadline Fri 4 Dec 20:45 IST.
-- Full decisions: docs/decisions.md (entries 11-40 are the build plan).
+- Full decisions: docs/decisions.md (entries 11-45 are the build plan).
 
 ## Rule set (condo in ย.10; see research/ for other types)
 
@@ -49,15 +49,18 @@ Hooks run Ruff, Biome and a type check on each commit. Tests run in CI.
 | Open space | ≥ 30% of largest floor (residential) | MR 55 ข้อ 33 |
 | Road setback | road < 6 m: 3 m from centreline; > 2 floors or 8 m: road < 10 m 6 m from centreline, 10–20 m W/10 from edge, > 20 m 2 m from edge | MR 55 ข้อ 41; bylaw ข้อ 50 |
 | Height plane | height at any point ≤ 2 × horizontal distance to far edge of nearest road | MR 55 ข้อ 44–46; bylaw ข้อ 49 |
+| Water setback | building line from public water: channel < 10 m wide 3 m, ≥ 10 m 6 m, marsh / lake / sea 12 m; any height, plot edge marked by the user | MR 55 ข้อ 42 |
 | High-rise clearance | ≥ 23 m or ≥ 10,000 m²: 6 m from plot lines and public roads, above and below ground | MR 33 ข้อ 4 |
 | Fire road | 6 m clear road all round high-rise / extra-large | MR 33 ข้อ 3 |
 | Access | high-rise / extra-large: 12 m frontage on road ≥ 10 m ROW (≥ 18 m if > 30,000 m²) | MR 33 ข้อ 2 |
 | Side / rear (below 23 m) | openings: 2 m (≤ 9 m), 3 m (> 9 m); all round: 1 m (≤ 15 m), 2 m (> 15 m) | MR 55 ข้อ 50; bylaw ข้อ 54–55 |
 | National FAR cap | 10 for high-rise / extra-large | MR 33 ข้อ 5 |
 | Parking | condo units ≥ 60 m²: 1 per unit | bylaw ข้อ 84(3) |
-| Use conditions | hotel, office, commerce etc.: road ≥ 12/16/30 m or ≤ 500 m from rail platform | Plan ข้อ 17, 36, 37 |
+| Use conditions | hotel, office, commerce etc.: road ≥ 12 m (16 m for commerce over 10,000 m²) or ≤ 500 m from rail platform | Plan ข้อ 17, 36, 37 |
 
 When rules overlap, apply all and take the strictest. Show which rule binds.
+
+Warning only, no limit applied: BMA special building-control areas (layer 2) show a callout when the plot touches one. The tool does not check their height or use limits.
 
 ## Data
 

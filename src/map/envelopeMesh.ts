@@ -39,8 +39,22 @@ const PLANE_FILL = Object.fromEntries(
   ]),
 ) as Record<PlaneKind, THREE.MeshBasicMaterial>;
 const PLANE_LINE = Object.fromEntries(
-  PLANE_KINDS.map((k) => [k, new THREE.LineBasicMaterial({ color: PLANE_STYLE[k].color })]),
+  PLANE_KINDS.map((k) => [
+    k,
+    new THREE.LineBasicMaterial({ color: PLANE_STYLE[k].color, transparent: true }),
+  ]),
 ) as Record<PlaneKind, THREE.LineBasicMaterial>;
+const PLANE_OPACITY = { fill: 0.3, line: 1 };
+const DIM_OPACITY = { fill: 0.05, line: 0.15 };
+
+/** Fade every rule plane, so a plane drawn on top of them stands out. */
+export function dimPlanes(on: boolean) {
+  const o = on ? DIM_OPACITY : PLANE_OPACITY;
+  for (const k of PLANE_KINDS) {
+    PLANE_FILL[k].opacity = o.fill;
+    PLANE_LINE[k].opacity = o.line;
+  }
+}
 
 let shown: THREE.Object3D[] = [];
 const disposeAll = () =>
@@ -49,7 +63,7 @@ const disposeAll = () =>
   });
 
 /** Triangulate a flat 3D polygon on the two axes where it has the most extent. */
-function planeGeometry(points: [number, number, number][]) {
+export function planeGeometry(points: [number, number, number][]) {
   const n = [0, 0, 0];
   points.forEach((p, i) => {
     const q = points[(i + 1) % points.length];

@@ -104,6 +104,25 @@ describe('bindingCard', () => {
   });
 });
 
+describe('bindingCard setback lead', () => {
+  const road = { id: 'setback-0', title: 'Road setback, edge 1', binding: true } as RuleRow;
+  const water = { id: 'water-1', title: 'Water setback, edge 2', binding: true } as RuleRow;
+  const best = design();
+  it('names the water setback when a water row leads', () => {
+    const card = bindingCard('setback', [road, water], best, 8000, 4000, 'condo', 'water-1');
+    expect(card.ruleId).toBe('water-1');
+    expect(card.explanation).toMatch(/^The water setback takes the most floor area\./);
+  });
+  it('names the road setback when a road row leads', () => {
+    const card = bindingCard('setback', [road, water], best, 8000, 4000, 'condo', 'setback-0');
+    expect(card.ruleId).toBe('setback-0');
+    expect(card.explanation).toMatch(/^The road setback takes the most floor area\./);
+  });
+  it('falls back to the first binding row without an id', () => {
+    expect(bindingCard('setback', [water, road], best, 8000, 4000, 'condo').ruleId).toBe('water-1');
+  });
+});
+
 describe('whatIfs', () => {
   const pass = (usable: number) => design({ usable });
   const fail = (usable: number) => design({ usable, pass: false });
@@ -177,5 +196,26 @@ describe('whatIfs', () => {
     const road = out.find((w) => w.id === 'road')!;
     expect(road.label).toBe('If the road were 10 m wide (now 8 m)');
     expect(road.apply.frontages?.map((f) => f.widthM)).toEqual([10, 12]);
+  });
+  it('skips a frontage on a water edge', () => {
+    const best = design({ bindingCheckId: 'envelope' });
+    const out = whatIfs(
+      input({ frontages: roads(8, 12), waterEdges: [{ edge: 0, kind: 'channel', widthM: 5 }] }),
+      best,
+      2000,
+      run(() => pass(1500)),
+    );
+    const road = out.find((w) => w.id === 'road')!;
+    expect(road.label).toBe('If the road were 16 m wide (now 12 m)');
+    expect(road.apply.frontages?.map((f) => f.widthM)).toEqual([8, 16]);
+  });
+  it('offers no road change when every frontage is on water', () => {
+    const out = whatIfs(
+      input({ frontages: roads(8), waterEdges: [{ edge: 0, kind: 'large' }] }),
+      design({ bindingCheckId: 'envelope' }),
+      2000,
+      run(() => pass(1500)),
+    );
+    expect(out.some((w) => w.id === 'road')).toBe(false);
   });
 });

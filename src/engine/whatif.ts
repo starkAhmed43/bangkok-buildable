@@ -34,6 +34,8 @@ const LEAD: Record<Binding, string> = {
   'open-mr55': 'The open space rule for the largest floor takes the most floor area',
 };
 
+const WATER_LEAD = 'The water setback takes the most floor area';
+
 const HOUSE_CAP: Partial<Record<BuildingType, [string, number]>> = {
   detached: ['Detached houses', DETACHED_MAX_FLOORS],
   townhouse: ['Townhouses', TOWNHOUSE_MAX_FLOORS],
@@ -72,6 +74,7 @@ export function bindingCard(
   tFarM2: number,
   envelopeM2: number,
   type: BuildingType,
+  setbackRowId?: string,
 ): NonNullable<EngineResult['binding']> {
   const gfa = fmt(best.metrics.gfaM2);
   const failed = best.checks.filter((c) => !c.pass);
@@ -106,11 +109,15 @@ export function bindingCard(
       explanation: `The tightest check is ${tight.label.toLowerCase()}. The best design has ${show(tight.value)} against a limit of ${show(tight.limit)}.`,
     };
   }
-  const row = rows.find((r) => r.binding);
+  // Several setback rows can bind. The one with the widest strip leads.
+  const row =
+    (binding === 'setback' && rows.find((r) => r.id === setbackRowId)) ||
+    rows.find((r) => r.binding);
+  const lead = row?.id.startsWith('water-') ? WATER_LEAD : LEAD[binding];
   return {
     ruleId: row?.id ?? binding,
     title: row?.title ?? binding,
-    explanation: `${LEAD[binding]}. The best design has ${gfa} m² of the ${fmt(tFarM2)} m² that the FAR allows.`,
+    explanation: `${lead}. The best design has ${gfa} m² of the ${fmt(tFarM2)} m² that the FAR allows.`,
   };
 }
 
@@ -131,8 +138,10 @@ export function whatIfs(
   const tries: Omit<WhatIf, 'gainM2' | 'passes'>[] = [];
   const relevant = [...best.checks.filter((c) => !c.pass).map((c) => c.id), best.bindingCheckId];
   const widest = relevant.some((id) => id && WIDEST_ROAD_CHECKS.includes(id));
+  const onWater = (edge: number) => input.waterEdges?.some((w) => w.edge === edge);
   const target = input.frontages.reduce<EngineInput['frontages'][number] | null>(
-    (a, f) => (!a || (widest ? f.widthM > a.widthM : f.widthM < a.widthM) ? f : a),
+    (a, f) =>
+      onWater(f.edge) ? a : !a || (widest ? f.widthM > a.widthM : f.widthM < a.widthM) ? f : a,
     null,
   );
   // A failing use condition names the road width it needs, so skip the widths below it.

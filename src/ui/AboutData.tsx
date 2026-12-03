@@ -7,7 +7,7 @@ interface Sources {
   osm?: { date?: string };
   google_open_buildings?: { year?: number };
   bma?: { fetched?: string };
-  bma_planned_roads?: { fetched?: string };
+  bma_ordinances?: { fetched?: string };
 }
 
 /** The data sources, with the dates in public/data/SOURCES.json. */
@@ -39,8 +39,12 @@ export default function AboutData() {
               derived from OpenStreetMap stays under the ODbL.
             </li>
             <li>
-              Zoning and planned roads: Bangkok Metropolitan Administration
+              Zoning: Bangkok Metropolitan Administration
               {at(s.bma?.fetched)}. The BMA does not state a licence for this data.
+            </li>
+            <li>
+              Special building-control areas: Bangkok Metropolitan Administration
+              {at(s.bma_ordinances?.fetched)}. The BMA does not state a licence for this data.
             </li>
           </ul>
           <p className="note">

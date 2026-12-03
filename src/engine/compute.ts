@@ -23,6 +23,7 @@ import {
   OSR_CLAUSE,
   RAIL_CLAUSE,
   RAIL_M,
+  waterSetbackM,
 } from '../rules/y10';
 import type {
   BuildingType,
@@ -32,6 +33,7 @@ import type {
   EngineResult,
   FloorSlice,
   RulePlane,
+  WaterEdge,
   XY,
 } from '../types';
 import { num } from '../ui/format';
@@ -50,12 +52,12 @@ import {
   widerRoadGoverns,
 } from './envelope';
 import { area, meanPoint, normalizeRing, openRing, signedArea, toLocal } from './geo';
-import { type Binding, buildRows } from './rows';
+import { type Binding, buildRows, widestSetbackRow } from './rows';
 import { toRai } from './units';
 import { bindingCard, whatIfs } from './whatif';
 
 const ACCESS_TURN_DEG = 20;
-/** Floors a house type may have. Each row unit is its own building (MR 55 ข้อ 1; decision O41). */
+/** Floors a house type may have. Each row unit is its own building (MR 55 ข้อ 1; decision O40). */
 const HOUSE_FLOORS: Partial<Record<BuildingType, number>> = {
   detached: DETACHED_MAX_FLOORS,
   townhouse: TOWNHOUSE_MAX_FLOORS,
@@ -155,6 +157,17 @@ function cleanInput(input: EngineInput, edgeCount: number) {
   );
   if (frontages.length < input.frontages.length)
     dropped.push('A road frontage that cannot be used was ignored.');
+  // The last entry for an edge wins. A channel needs a width above 0.
+  const byWater = new Map((input.waterEdges ?? []).map((w) => [w.edge, w]));
+  const waterEdges = [...byWater.values()].filter(
+    (w) =>
+      Number.isInteger(w.edge) &&
+      w.edge >= 0 &&
+      w.edge < edgeCount &&
+      (w.kind === 'large' || (Number.isFinite(w.widthM) && w.widthM > 0)),
+  );
+  if (waterEdges.length < (input.waterEdges?.length ?? 0))
+    dropped.push('A water edge that cannot be used was ignored.');
   const bonuses = input.bonuses.filter((b) => Number.isFinite(b.amount) && b.amount >= 0);
   if (bonuses.length < input.bonuses.length)
     dropped.push('A FAR bonus amount that is not a number of 0 or more was ignored.');
@@ -163,7 +176,13 @@ function cleanInput(input: EngineInput, edgeCount: number) {
     (Number.isFinite(input.railDistanceM) && input.railDistanceM >= 0);
   if (!railOk) dropped.push('A rail distance that is not a number of 0 or more was ignored.');
   return {
-    input: { ...input, frontages, bonuses, railDistanceM: railOk ? input.railDistanceM : null },
+    input: {
+      ...input,
+      frontages,
+      waterEdges,
+      bonuses,
+      railDistanceM: railOk ? input.railDistanceM : null,
+    },
     dropped,
   };
 }
@@ -181,7 +200,14 @@ export function compute(raw: EngineInput, withWhatIfs = true): EngineResult {
   const plotAreaM2 = area(ring);
   if (plotAreaM2 > MAX_PLOT_M2) throw new Error(TOO_LARGE);
   const { input, dropped } = cleanInput(raw, pts.length);
-  const { zone, buildingType, frontages, railDistanceM } = input;
+  const { zone, buildingType, railDistanceM } = input;
+  const waterEdges: WaterEdge[] = input.waterEdges!;
+  // MR 55 ข้อ 42: on an edge that is both, the water setback wins and the road frontage is dropped.
+  const frontages = input.frontages.filter((f) => !waterEdges.some((w) => w.edge === f.edge));
+  if (frontages.length < input.frontages.length)
+    dropped.push(
+      'An edge marked as water and as a road frontage counts as water only. The road setback and height plane are not applied there.',
+    );
   const residential = isResidential(buildingType);
 
   const base = { requestId: input.requestId, origin, plotAreaM2, plotRai: toRai(plotAreaM2) };
@@ -239,6 +265,7 @@ export function compute(raw: EngineInput, withWhatIfs = true): EngineResult {
       b,
       len: Math.hypot(b[0] - a[0], b[1] - a[1]),
       frontage: frontages.find((f) => f.edge === i) ?? null,
+      water: waterEdges.find((w) => w.edge === i) ?? null,
     };
   });
   const dropPlane = widerRoadGoverns(edges, buildingType === 'shophouse');
@@ -558,7 +585,17 @@ export function compute(raw: EngineInput, withWhatIfs = true): EngineResult {
     bonusOptions: bonus.options,
     bonusFar: bonus.bonusFar,
     whatIfs: withWhatIfs && best ? whatIfs(input, best, plotAreaM2, (i) => compute(i, false)) : [],
-    binding: best ? bindingCard(binding, rules, best, tFar, usable, buildingType) : null,
+    binding: best
+      ? bindingCard(
+          binding,
+          rules,
+          best,
+          tFar,
+          usable,
+          buildingType,
+          widestSetbackRow(edges, variant),
+        )
+      : null,
   };
 }
 
@@ -585,7 +622,7 @@ function buildPlanes(
   const ccw = signedArea(edges.map((e) => e.a)) >= 0;
   edges.forEach((e, i) => {
     const f = e.frontage;
-    if (!f) return;
+    if (!f && !e.water) return;
     const u = [(e.b[0] - e.a[0]) / e.len, (e.b[1] - e.a[1]) / e.len];
     const n = ccw ? [-u[1], u[0]] : [u[1], -u[0]]; // points into the plot
     const at = (p: XY, t: number, z: number): [number, number, number] => [
@@ -593,6 +630,17 @@ function buildPlanes(
       p[1] + n[1] * t,
       z,
     ];
+    if (e.water) {
+      const d = waterSetbackM(e.water);
+      planes.push({
+        id: `setback-${i}`,
+        label: `Water setback, edge ${i + 1}: ${num(d, 2)} m`,
+        kind: 'setback',
+        polygon: [at(e.a, d, 0), at(e.b, d, 0), at(e.b, d, topM), at(e.a, d, topM)],
+      });
+      return;
+    }
+    if (!f) return;
     const d = frontSetbackM(f, variant);
     if (d > 0)
       planes.push({

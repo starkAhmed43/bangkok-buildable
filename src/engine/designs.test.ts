@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BuildingType, EngineInput, XY } from '../types';
 import { isWithin, ringsArea } from './clip';
 import { compute } from './compute';
-import { bestDesign } from './designs';
+import { bestDesign, eiaNote } from './designs';
 import { coreRect, type Frame, layoutRows, rearGap } from './shapes';
 import { front, input, rectXY, ZONE } from './test-utils';
 
@@ -585,5 +585,26 @@ describe('speed', () => {
     const t = performance.now();
     compute(i, false);
     expect(performance.now() - t).toBeLessThan(300);
+  });
+});
+
+describe('environmental review note', () => {
+  it('shows from 80 units, and from 80 hotel rooms', () => {
+    expect(eiaNote(79, 'condo')).toBe('');
+    expect(eiaNote(null, 'office')).toBe('');
+    expect(eiaNote(80, 'condo')).toContain('80 or more units');
+    expect(eiaNote(80, 'mixed')).toContain('environmental impact assessment (EIA)');
+    expect(eiaNote(79, 'hotel')).toBe('');
+    expect(eiaNote(80, 'hotel')).toContain('80 or more rooms');
+  });
+  it('reaches the design summary only when the design has 80 or more homes', () => {
+    const designs = compute(
+      input({ plotXY: rectXY(60, 80), frontages: [front(0, 30)], buildingType: 'condo' }),
+    ).designs;
+    const homes = designs.map((d) => d.metrics.units ?? 0);
+    expect(Math.max(...homes)).toBeGreaterThanOrEqual(80);
+    designs.forEach((d, i) => {
+      expect(d.summary.includes('(EIA)')).toBe(homes[i] >= 80);
+    });
   });
 });

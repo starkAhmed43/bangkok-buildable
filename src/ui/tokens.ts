@@ -10,7 +10,10 @@ export const BRAND = {
   envelopeLine: '#2f6ea8',
   core: '#5b616a',
   pick: '#ffd54a',
+  zone: '#b5651d',
 };
+/** Opacity of the zone fill on the map and in the map key. */
+export const ZONE_FILL_OPACITY = 0.12;
 
 export const USE_STYLE: Record<FloorUse, { label: string; color: string }> = {
   residential: { label: 'Residential', color: '#e8b86d' },
@@ -44,6 +47,7 @@ export function applyTokens(root: HTMLElement = document.documentElement) {
     );
   for (const [k, v] of Object.entries(USE_STYLE)) set(`use-${k}`, v.color);
   for (const [k, v] of Object.entries(PLANE_STYLE)) set(`plane-${k}`, v.color);
+  set('zone-fill', `${ZONE_FILL_OPACITY * 100}%`);
   set('panel-w', `${PANEL_W}px`);
   // On a short screen the peek height has room for the Draw button and one sample.
   set('sheet-peek', `max(${SHEET.peek * 100}dvh, 18rem)`);

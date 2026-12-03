@@ -12,10 +12,11 @@ import {
   RAIL_M,
   roadSetbackM,
   type UseCondition,
+  waterSetbackM,
 } from '../rules/y10';
 import type { BuildingType, RoadFrontage, RuleRow } from '../types';
 import { num } from '../ui/format';
-import type { Edge, Variant } from './envelope';
+import { type Edge, stripM, type Variant } from './envelope';
 
 export type Binding =
   | 'far'
@@ -88,6 +89,26 @@ function setbackQuote(f: RoadFrontage, covered: boolean): Quote {
   if (!covered) return QUOTES.setbackLow;
   if (f.widthM < 10) return QUOTES.setbackUnder10;
   return f.widthM <= 20 ? QUOTES.setback10to20 : QUOTES.setbackOver20;
+}
+
+function waterQuote(w: Edge['water'] & object): Quote {
+  if (w.kind === 'large') return QUOTES.waterLarge;
+  return waterSetbackM(w) === 3 ? QUOTES.waterNarrow : QUOTES.waterWide;
+}
+
+/**
+ * The id of the setback row on the edge with the widest effective distance. It stands in for the edge
+ * that removes the most floor area. On a tie the road row leads.
+ */
+export function widestSetbackRow(edges: Edge[], variant: Variant): string | undefined {
+  let best: { id: string; d: number; water: boolean } | undefined;
+  edges.forEach((e, i) => {
+    if (!e.water && !e.frontage) return;
+    const d = stripM(e, variant);
+    if (d > (best?.d ?? 0) || (d === best?.d && best.water && !e.water))
+      best = { id: `${e.water ? 'water' : 'setback'}-${i}`, d, water: !!e.water };
+  });
+  return best?.id;
 }
 
 function parkingValue(type: BuildingType): string {
@@ -192,6 +213,22 @@ export function buildRows(c: RowCtx): RuleRow[] {
     );
   });
 
+  c.edges.forEach((e, i) => {
+    const w = e.water;
+    if (!w) return;
+    const what = w.kind === 'large' ? 'Large water' : `Water ${m(w.widthM)} m wide`;
+    rows.push(
+      row(
+        `water-${i}`,
+        waterQuote(w),
+        `${what}. ${m(waterSetbackM(w), 2)} m from the plot edge, on every floor, with no height plane.`,
+        true,
+        is('setback'),
+        `${waterQuote(w).title}, edge ${i + 1}`,
+      ),
+    );
+  });
+
   const fronts = c.edges.flatMap((e, i) => (e.frontage ? [{ i, f: e.frontage }] : []));
   rows.push(
     row(
@@ -226,7 +263,7 @@ export function buildRows(c: RowCtx): RuleRow[] {
       );
   }
 
-  const side = c.edges.some((e) => !e.frontage);
+  const side = c.edges.some((e) => !e.frontage && !e.water);
   const { sideM, allRoundM } = c.variant;
   rows.push(
     row(
@@ -236,7 +273,7 @@ export function buildRows(c: RowCtx): RuleRow[] {
         ? 'Replaced by the 6 m clearance.'
         : side
           ? `${sideM} m from the plot line on every floor, for a building of this height. We assume every wall has openings.`
-          : 'Every edge is a road frontage.',
+          : 'Every edge is a road frontage or a water edge.',
       !highRise && side,
       is('side') && !highRise && side,
     ),
@@ -261,6 +298,15 @@ export function buildRows(c: RowCtx): RuleRow[] {
           : 'The building stays below 23 m and 10,000 m².',
       highRise,
       is('clearance') && highRise,
+    ),
+    row(
+      'fire-road',
+      QUOTES.fireRoad,
+      highRise
+        ? '6 m clear road all round the building. The 6 m clearance strip leaves room for it. The tool does not check the road surface.'
+        : 'Only for a high-rise or extra-large building.',
+      highRise,
+      false,
     ),
     row(
       'access',

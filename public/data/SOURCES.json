@@ -19,6 +19,9 @@
   "bma_planned_roads": {
     "fetched": "2026-12-02"
   },
+  "bma_ordinances": {
+    "fetched": "2026-12-03"
+  },
   "counts": {
     "zoning": 607,
     "y10_areas": 13,
@@ -26,7 +29,8 @@
     "roads": 33510,
     "rail": 768,
     "planned_roads": 136,
-    "platforms": 152,
+    "ordinances": 5,
+    "platforms": 156,
     "cells": 453
   }
 }

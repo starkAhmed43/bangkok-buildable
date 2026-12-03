@@ -5,6 +5,7 @@ cd "$(dirname "$0")/../.."
 run() { conda run --no-capture-output -n bkk python -I "scripts/data/$1"; }
 run zoning.py      # needs the network on first run only
 run planned.py
+run ordinances.py  # needs y10-areas.geojson from zoning.py
 # Optional: Google building heights (needs Earth Engine login). Skipped if tiles exist.
 if [ -s data/raw/gob/manifest.json ]; then
   echo "Google height tiles exist, skipping gob_download.py"

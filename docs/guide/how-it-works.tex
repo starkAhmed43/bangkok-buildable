@@ -1,0 +1,1101 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{fontspec}
+\directlua{
+  luaotfload.add_fallback("thfb", {"NotoSansThai-Regular.ttf:mode=harf;script=thai"})
+  luaotfload.add_fallback("thfbb", {"NotoSansThai-Bold.ttf:mode=harf;script=thai"})
+}
+\setmainfont{Noto Sans}[
+  RawFeature={fallback=thfb},
+  BoldFeatures={RawFeature={fallback=thfbb}},
+  BoldItalicFeatures={RawFeature={fallback=thfbb}}]
+\usepackage{microtype}
+\usepackage{ragged2e}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{needspace}
+\usepackage{booktabs,array,supertabular,etoolbox}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+\setlist{itemsep=0.15em,topsep=0.3em,parsep=0pt}
+\renewcommand{\arraystretch}{1.15}
+\captionsetup{font=small,labelfont=bf}
+\setcounter{tocdepth}{2}
+\emergencystretch=2em
+\AtBeginEnvironment{supertabular}{\small\hyphenpenalty=10000\exhyphenpenalty=10000}
+
+\definecolor{road}{HTML}{BDBDBD}
+\definecolor{plotc}{HTML}{F3E7D3}
+\definecolor{bldg}{HTML}{6C8EBF}
+\definecolor{bldg2}{HTML}{B7CBE6}
+\definecolor{box}{HTML}{EEF3F8}
+\definecolor{edge}{HTML}{34495E}
+
+% A Thai word or clause, with its English meaning in brackets.
+\newcommand{\T}[2]{#1 (#2)}
+\newcommand{\Z}{ย.10 (very high density residential zone)}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+
+\title{Bangkok Buildable\\[0.3em]\large A plain guide to what the tool does and why}
+\author{}
+\date{3 December 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{center}
+\begin{minipage}{0.85\textwidth}
+This guide is for a plot owner or anyone who is curious. It needs no knowledge of planning, maths or computers.
+It explains what the tool does, how to use it and which rules it applies.
+
+The tool shows our reading of the rules. It is not legal advice. Check with the Bangkok Metropolitan Administration before you design or buy.
+\end{minipage}
+\end{center}
+
+\tableofcontents
+\clearpage
+
+% ------------------------------------------------------------------
+\section{What the tool does}
+
+You draw a plot of land on a map of Bangkok. You choose a building type. The tool then shows three things:
+the rules that apply to the plot, the 3D space a building may fill, and concept designs that pass or fail each rule. Figure~\ref{fig:overview} shows the steps.
+
+The tool works for the zone ย.10 (very high density residential zone, brown on the map).
+Other zones appear as a preview only.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  stp/.style={draw=edge,fill=box,rounded corners=3pt,align=center,text width=2.5cm,minimum height=2.3cm,font=\small},
+  arr/.style={-{Stealth[length=2.5mm]},thick,edge}]
+  \node[stp] (a) {\textbf{1. You draw a plot}\\ on the map, or load a sample};
+  \node[stp,right=0.55cm of a] (b) {\textbf{2. The tool finds the zone and the roads}};
+  \node[stp,right=0.55cm of b] (c) {\textbf{3. The tool applies the rules}};
+  \node[stp,right=0.55cm of c] (d) {\textbf{4. The tool builds the 3D envelope}};
+  \node[stp,right=0.55cm of d] (e) {\textbf{5. The tool makes concept designs}\\ with pass or fail};
+  \foreach \x/\y in {a/b,b/c,c/d,d/e} \draw[arr] (\x) -- (\y);
+\end{tikzpicture}
+\caption{A drawn plot becomes concept designs in five steps. You do step 1. The tool does steps 2 to 5, from left to right.}
+\label{fig:overview}
+\end{figure}
+
+\begin{itemize}
+\item The \emph{envelope} is the largest volume the rules allow. A building fits inside it.
+\item A \emph{concept design} is a simple building shape inside the envelope. It tests the rules. It is not an architect's drawing.
+\end{itemize}
+
+The tool does not give a building permit, a price or a legal opinion. Chapter~\ref{sec:limits} lists what it does not check.
+
+% ------------------------------------------------------------------
+\section{Using the tool}
+
+\subsection{Drawing a plot}
+\label{sec:drawing}
+
+\noindent\begin{minipage}[t]{0.67\textwidth}\vspace{0pt}\setlength{\parskip}{0.6em}
+\begin{enumerate}
+\item Open the Site tab (figure~\ref{fig:start}) and press \emph{Draw plot}.
+\item Click each corner of the plot on the map.
+\item Click the last corner again to finish.
+\end{enumerate}
+
+Drag a corner to change the plot. \emph{Clear} removes it.
+
+\begin{itemize}
+\item The plot may have 60 corners or fewer. The tool drops corners that change the outline by 0.3 m or less.
+\item The tool rejects a plot of more than 1 km², and a plot wider than 2 km.
+\item The tool shows the plot area in m² and in rai-ngan-wah. These are Thai land units. 1 rai is 1,600 m².
+\item A key at the bottom right of the map names the brown zone shading. It also says how to turn or tilt the view. On a phone, the key shows only when the panel is at its low height.
+\end{itemize}
+
+\end{minipage}\hfill
+\begin{minipage}[t]{0.28\textwidth}\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{figures/panel-start.png}
+\captionof{figure}{The panel at the start has four tabs. Below them are the building type, the Draw plot button and the sample plots.}
+\label{fig:start}
+\end{minipage}
+
+The tool finds the zone at one point inside the plot. If the plot crosses two zones, the tool uses that point and shows a warning.
+
+If the zone is not ย.10 (very high density residential zone), a ``Preview only'' note appears above every tab.
+
+A \emph{special control area} is a map area with its own local building law. If the plot touches one, a warning appears above the tabs. For example:
+
+\begin{quote}
+Special control area: Victory Monument surroundings ordinance, B.E. 2522 (ข้อบัญญัติฯรอบอนุสาวรีย์ชัยสมรภูมิ, ``Victory Monument surroundings bylaw''). This area may have its own height or use limits. The tool does not check them. Check with the BMA.
+\end{quote}
+
+The Thai words in brackets are the short title of the law, \T{ข้อบัญญัติฯรอบอนุสาวรีย์ชัยสมรภูมิ}{Victory Monument surroundings bylaw}. The tool only warns. Section~\ref{sec:special} explains why.
+
+\subsection{Sample plots}
+
+Three sample plots are in the Site tab. They are made-up plots, not real land parcels.
+Each one shows a different rule at work.
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{3.7cm}L{3cm}L{8.33cm}}
+\toprule
+Sample & Building type it sets & What it shows\\
+\midrule
+Sukhumvit corner near BTS (Bangkok sky train) & Mixed use & A corner plot on a main road and a soi (side street). It is close to a rail station. It shows the station bonus and the use rules. \\
+Narrow soi & Condominium / apartment & A plot on a soi about 6 m wide. The road setback and the height plane keep the building low. \\
+Odd-shaped plot, north & Townhouse & A plot with a concave corner. It shows how rows of houses fit a plot that is not a rectangle. \\
+\bottomrule
+\end{tabular}}
+
+\subsection{Choosing the building type}
+
+The Building type list has eight choices: condominium or apartment, hotel, office, retail or commercial, mixed use, detached house, townhouse and shophouse.
+The type changes the rules. For example, a hotel needs 10\% open space and a condominium needs 30\%.
+Change the type at any time. The results update.
+
+\subsection{Confirming the road widths}
+
+\noindent\begin{minipage}[t]{0.70\textwidth}\vspace{0pt}\setlength{\parskip}{0.6em}
+The tool finds the roads along each edge of the plot. It lists each one under Road frontages with an estimated width (figure~\ref{fig:site}).
+
+\textbf{Check each width on site and correct it.} The width changes the setback, the height limit and some use rules.
+
+\begin{itemize}
+\item Type a new width in the box. Both 6.5 and 6,5 mean 6.5 m. The range is 1 to 200 m.
+\item A note under the box tells where the width came from: from an OpenStreetMap width value, estimated from lanes, class default, capped by building gap, or your value.
+\item A warning shows when a width is within 1 m of 6, 10, 12, 16, 18, 20 or 30 m. These are the widths where a rule changes.
+\item \emph{Remove} deletes a road edge. \emph{Add a frontage} marks another edge as a road. A new frontage starts at 8 m.
+\item If road data does not load, the tool says so and shows a retry button. Add the roads by hand.
+\end{itemize}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.25\textwidth}\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{figures/panel-site.png}
+\captionof{figure}{Road frontages in the Site tab. Each road has a width box and a source note. A warning shows when the width is close to a limit.}
+\label{fig:site}
+\end{minipage}
+
+\subsection{Marking water along the plot}
+\label{sec:markwater}
+
+The tool cannot find canals, rivers or lakes. If one runs along the plot, mark that edge. Section~\ref{sec:water} gives the rule.
+
+\begin{enumerate}
+\item In the Site tab, go to \emph{Water edges}.
+\item Under \emph{Add a water edge}, pick the plot edge that lies on the water.
+\item Choose \emph{Canal or river}, or \emph{Lake, marsh or sea}.
+\item For a canal or river, type its width in the box. A new canal starts at 5 m.
+\end{enumerate}
+
+\begin{itemize}
+\item The tool uses the plot edge as the water boundary. \emph{Remove} deletes a water edge.
+\item If you mark an edge as water and as a road, the tool counts it as water only. A note says so.
+\item Hover over a road, water edge or rule in the panel to see it on the map.
+\end{itemize}
+
+\Needspace{9\baselineskip}
+\subsection{The four tabs}
+
+\tablehead{\toprule
+Tab & What it shows & What you can change\\
+\midrule}
+\begin{supertabular}{L{1.8cm}L{6.62cm}L{6.62cm}}
+Site & Building type, drawing buttons, samples, road frontages, nearest open rail platform and its distance, plot facts (area, floor area limit, minimum open space, floors, height), a short checklist, and the data sources. & Building type, the plot, road widths, a switch to show rail lines under construction. \\
+Rules & Every rule found for this plot. Each row has a value, the clause, the Thai text of the law and our English translation. A rule that limits the design carries a ``Binding'' label. & Nothing. Open a row to read it. \\
+Envelope & The size of the envelope, floor by floor. Coloured surfaces show the setback, the height plane and the 6 m clearance. A shadow study. & Which surfaces to show. The date and time of the shadows. \\
+Designs & The limiting-rule card, one card for each concept design, the pass or fail checklist, and the floor area bonus panel. & The sliders of each design. The bonus amounts. The Apply button of a what-if.
+\end{supertabular}\nopagebreak\par\vspace{-0.9\parskip}\noindent\rule{\linewidth}{0.08em}
+
+\subsection{Reading the Designs tab}
+
+Figure~\ref{fig:designs} shows the tab and the 3D view.
+
+\begin{itemize}
+\item The \emph{limiting-rule card} at the top names the one rule that stops the design from growing.
+\item Each \emph{what-if} line shows a change that could help, such as the next wider road or an energy-saving bonus.
+\item A what-if line shows the word ``passes'', the extra floor area in m², or both. ``Passes'' means the change turns a failing design into a passing one.
+\item Press Apply to try the change. Chapter~\ref{sec:designs} explains how the tool finds what-ifs.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[t]{0.3\textwidth}
+\includegraphics[width=\linewidth]{figures/panel-designs.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.66\textwidth}
+\includegraphics[width=\linewidth]{figures/map-3d.png}\\[0.3em]
+{\small The 3D view. The blue outline is the plot. The coloured sheets are the setback (orange) and the height plane (purple). The building stands inside them.}
+\end{minipage}
+\caption{The Designs tab (left) and the 3D view of the first design (right). The first card (Slab) shows a Pass label, its floor area, its parking and three sliders.}
+\label{fig:designs}
+\end{figure}
+
+\begin{itemize}
+\item Each design card has sliders, for example bar depth, unit size and core share.
+\item When you move a slider, the tool checks the design again. A value you set replaces the tool's own choice for that setting.
+\item Open the checklist to see each rule. A failing row turns the failing floors red in the 3D view.
+\end{itemize}
+
+\subsection{Shadows}
+
+In the Envelope tab, switch on \emph{Show shadows}. The tool then draws the shadow of the envelope and of nearby buildings.
+
+\begin{itemize}
+\item Choose a date and move the time slider (5-minute steps).
+\item Nine presets set 21 March, 21 June or 21 December at 09:00, 12:00 or 15:00.
+\item Nearby buildings show light grey, with mid grey on shaded faces. Ground shadows are soft.
+\item \emph{Play a day} runs the sun from 06:00 to 18:00 in 10 seconds.
+\item The panel shows the sun height and compass direction. All times are Bangkok time.
+\end{itemize}
+
+Buildings within 70 m of the plot appear see-through, so they do not hide the design.
+
+\subsection{Phone view}
+
+\noindent\begin{minipage}[t]{0.5\textwidth}\vspace{0pt}\setlength{\parskip}{0.6em}
+On a phone the panel becomes a sheet at the bottom of the screen (figure~\ref{fig:phone}).
+
+Tap the handle to change its height to 40\%, 60\% or 88\% of the screen height.
+
+You can read results on a phone. Drawing a plot works best on a desktop screen.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.42\textwidth}\vspace{0pt}\centering
+\includegraphics[height=8cm]{figures/screen-phone.png}
+\captionof{figure}{The phone view. The panel is a sheet at the bottom, here at 40\% of the screen height.}
+\label{fig:phone}
+\end{minipage}
+
+% ------------------------------------------------------------------
+\section{Where the data comes from}
+
+\begin{itemize}
+\item The data covers the 13 areas of zone ย.10 (very high density residential zone) and 1 km around each.
+\item It holds 133,089 buildings, 33,510 road lines, 152 rail platforms and 607 zoning shapes.
+\item The tool counts only open rail platforms for the 500 m test.
+\end{itemize}
+
+\Needspace{6\baselineskip}
+\textbf{Most heights and road widths are estimates.}\nopagebreak
+
+\begin{itemize}
+\item Overture gives a height for under 3\% of buildings. OpenStreetMap gives a width for under 1\% of roads.
+\item The tool labels every estimate.
+\item The table lists the sources. The ladders after it show the order in which the tool tries each source.
+\end{itemize}
+
+\tablehead{\toprule
+Data & From & Date or version & Licence\\
+\midrule}
+\begin{supertabular}{L{2.9cm}L{3.4cm}L{3cm}L{5.31cm}}
+Zoning map (zone, floor area ratio, open space ratio) & Bangkok Metropolitan Administration (BMA) & Fetched 2 Dec 2026 & Not stated by the BMA. \\
+Planned roads (kept for later, not shown) & BMA & Fetched 2 Dec 2026 & Not stated by the BMA. \\
+Special control areas (local building laws) & BMA & Fetched 3 Dec 2026 & Not stated by the BMA. \\
+Buildings (outlines) & Overture Maps Foundation & Release 2026-11-18.0 & ODbL (Open Database Licence). \\
+Building heights & Overture, OpenStreetMap, then Google Open Buildings & Google data from 2023 & Overture and OpenStreetMap: ODbL. Google: see the dataset terms. \\
+Roads and rail platforms & OpenStreetMap, through the Geofabrik download for Thailand & Download of 2 Dec 2026 & ODbL. Credit: OpenStreetMap contributors. \\
+Base map & OpenFreeMap map images & Live, when you use the map & See the map credit on screen.
+\end{supertabular}\nopagebreak\par\vspace{-0.9\parskip}\noindent\rule{\linewidth}{0.08em}
+
+\subsection{How the tool estimates a road width}
+
+The tool means the \emph{right-of-way}, in Thai \T{เขตทาง}{the road width from plot line to plot line, with footpaths}. It is not only the paved part. Figure~\ref{fig:roadladder} shows the steps.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  stp/.style={draw=edge,fill=box,rounded corners=3pt,text width=7.6cm,align=left,minimum height=1.1cm,font=\small},
+  note/.style={text width=5.2cm,align=left,font=\small\itshape},
+  arr/.style={-{Stealth[length=2.5mm]},thick,edge}]
+  \node[stp] (s1) {\textbf{1. Width value in OpenStreetMap.} The tool uses the value as given.};
+  \node[stp,below=0.6cm of s1] (s2) {\textbf{2. Lanes.} Number of lanes $\times$ 3.25 m, plus footpaths and shoulders.};
+  \node[stp,below=0.6cm of s2] (s3) {\textbf{3. Road class.} A default width for the type of road.};
+  \node[stp,below=0.6cm of s3] (s4) {\textbf{4. Check against the buildings.} The gap between the buildings on both sides is an upper limit. The tool cuts a wider estimate to the gap.};
+  \node[stp,fill=plotc,below=0.6cm of s4] (s5) {\textbf{5. You confirm.} Your value replaces the estimate.};
+  \draw[arr] (s1) -- node[right=2pt,font=\scriptsize]{if missing} (s2);
+  \draw[arr] (s2) -- node[right=2pt,font=\scriptsize]{if missing} (s3);
+  \draw[arr] (s3) -- node[right=2pt,font=\scriptsize]{then} (s4);
+  \draw[arr] (s4) -- node[right=2pt,font=\scriptsize]{if you set it} (s5);
+  \node[note,right=0.5cm of s1] {Used for under 1\% of roads.};
+  \node[note,right=0.5cm of s4] {The gap includes front setbacks, so it is an upper limit.};
+\end{tikzpicture}
+\caption{The ladder for road width. The tool tries steps 1 to 3 from the top and stops at the first that gives a width. Step 4 then applies to every road that has a measured gap. Your value in step 5 replaces the estimate.}
+\label{fig:roadladder}
+\end{figure}
+
+\begin{itemize}
+\item The tool measures the gap every 10 m along the road. A road needs at least 3 valid measurements.
+\item The tool takes a low value of these gaps, so one wide gap does not distort the result.
+\item If the gap is more than 2.5 times the estimate, the tool keeps the estimate and flags that it may be too narrow.
+\item A divided road with two one-way sides counts as one road. The tool measures its width from outer edge to outer edge.
+\item Step 3 uses the table below. These values are our assumptions, not measurements.
+\end{itemize}
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{7.6cm} R{2.6cm} R{3.2cm}}
+\toprule
+Road class & Default width (m) & Added to lanes: footpath and shoulder (m)\\
+\midrule
+Motorway & 24 & 4 \\
+Trunk or primary road & 30 & 6 \\
+Secondary road & 20 & 5 \\
+Tertiary road & 14 & 4 \\
+Minor road (unclassified) & 10 & 2 \\
+Residential street (soi) & 8 & 2 \\
+Service lane & 6 & 0 \\
+Slip road of a motorway, trunk or primary road & 8 & 2 \\
+Slip road of a secondary road & 7 & 2 \\
+Slip road of a tertiary road & 6 & 2 \\
+Other & 8 & 2 \\
+\bottomrule
+\end{tabular}}
+
+A one-way road of class motorway to tertiary uses half of both values, because it is usually one side of a divided road.
+
+\subsection{How the tool estimates a building height}
+
+The tool uses building heights for the shadow study and for the see-through buildings. It does not use them for any rule. Figure~\ref{fig:heightladder} shows the steps.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  stp/.style={draw=edge,fill=box,rounded corners=3pt,text width=11cm,align=left,minimum height=1cm,font=\small},
+  arr/.style={-{Stealth[length=2.5mm]},thick,edge}]
+  \node[stp] (h1) {\textbf{1. Overture height.} Used when the building has one (under 3\% of buildings).};
+  \node[stp,below=0.6cm of h1] (h2) {\textbf{2. Floor count} from OpenStreetMap, times 3.2 m.};
+  \node[stp,below=0.6cm of h2] (h3) {\textbf{3. Google Open Buildings} (2023). The tool takes a high value of the heights inside the outline, so a small roof part does not lower it. It uses the value when it is 2.5 m or more.};
+  \node[stp,fill=plotc,below=0.6cm of h3] (h4) {\textbf{4. Default of 9 m.}};
+  \foreach \x/\y in {h1/h2,h2/h3,h3/h4} \draw[arr] (\x) -- node[right=2pt,font=\scriptsize]{if missing} (\y);
+\end{tikzpicture}
+\caption{The ladder for building height. The tool starts at step 1 and goes down only when a value is missing. Step 4 is the last resort.}
+\label{fig:heightladder}
+\end{figure}
+
+% ------------------------------------------------------------------
+\section{The rules for zone ย.10}
+\label{sec:rules}
+
+The Thai code ย.10 means the very high density residential zone, brown on the map.
+Four legal texts set the rules. Appendix~C gives their Thai titles.
+
+\begin{itemize}
+\item The \emph{Bangkok plan}: the 2013 Bangkok Comprehensive Plan.
+\item \emph{MR 33} and \emph{MR 55}: two ministerial regulations, in Thai \T{กฎกระทรวง}{ministerial regulation}, under the Building Control Act.
+\item The \emph{city bylaw}: the 2001 Bangkok building control bylaw.
+\end{itemize}
+
+When two rules cover the same thing, the tool applies all of them and takes the strictest one.
+The tool shows which rule limits the design.
+
+The Thai word \T{ข้อ}{clause} marks a numbered clause of a text.
+
+\subsection{Floor area ratio}
+
+The \emph{floor area ratio} (FAR) is the total floor area divided by the plot area. A ratio of 8 : 1 means the floor area may be up to 8 times the plot area.
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{4cm}L{6.83cm}L{4.2cm}}
+\toprule
+Rule & Value & Source\\
+\midrule
+Floor area ratio in this zone & At most 8 : 1. & \T{ข้อ 17(1)}{clause 17(1)}, Bangkok plan \\
+Bonus on the floor area ratio & Up to 20\% of the base ratio, so at most 9.6 : 1. See section~\ref{sec:bonus}. & \T{ข้อ 57}{clause 57}, Bangkok plan \\
+National limit on the ratio & At most 10 : 1. The tool applies it to every building. In ย.10 (very high density residential zone) the largest possible ratio is 9.6 : 1, so this limit never applies. & \T{ข้อ 5}{clause 5}, MR 33 \\
+\bottomrule
+\end{tabular}}
+
+\subsection{Open space on the plot}
+\label{sec:openspace}
+
+\begin{itemize}
+\item \emph{Open space} is land that stays free of buildings. The \emph{open space ratio} (OSR) is the open space divided by the total floor area.
+\item Three open space tests apply at the same time. The tool takes the largest requirement.
+\item Planting area is not a fourth test. It is half of the open space the three tests give.
+\end{itemize}
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{4cm}L{6.83cm}L{4.2cm}}
+\toprule
+Rule & Value & Source\\
+\midrule
+Open space, share of the plot & At least 30\% of the plot for a residential building. At least 10\% for another building. Mixed use counts as residential because it holds housing. A hotel counts as not residential (our reading). & \T{ข้อ 6}{clause 6}, MR 33; \T{ข้อ 52}{clause 52}, city bylaw \\
+Open space, share of the largest floor & At least 30\% of the largest floor, for a residential building. & \T{ข้อ 33}{clause 33}, MR 55 \\
+Open space, share of the floor area (open space ratio) & At least 4\% of the total floor area. & \T{ข้อ 17(2)}{clause 17(2)}, Bangkok plan \\
+Planting area & Half of the open space the tests give must let water soak in and hold plants. & \T{ข้อ 17(2)}{clause 17(2)}, Bangkok plan \\
+\bottomrule
+\end{tabular}}
+
+The tool limits the footprint of the building (the ground area it covers) to the smallest of these three values:
+
+\begin{itemize}
+\item 70\% of the plot for a residential building, or 90\% for another building.
+\item The plot divided by 1.3, for a residential building only. Rule: MR 55 \T{ข้อ 33}{clause 33}.
+\item The plot minus 4\% of the floor area limit.
+\end{itemize}
+
+A basement lies under the ground and does not cover open space.
+
+\subsection{Allowed uses and road or rail conditions}
+\label{sec:useconds}
+
+The plan bans some large uses in this zone unless the plot meets a road or rail condition.
+The plot meets it if it is on a road of the stated width, or within 500 m of a rail platform.
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{4cm}L{6.83cm}L{4.2cm}}
+\toprule
+Use & Condition & Source\\
+\midrule
+Hotel with more than 80 rooms & A public road at least 12 m wide, or a rail platform within 500 m. & \T{ข้อ 17}{clause 17}, item 8 \\
+Office over 10,000 m² & A road at least 12 m wide, or a rail platform within 500 m. & \T{ข้อ 17}{clause 17}, item 10 \\
+Commerce over 5,000 m² & A road at least 12 m wide, or a rail platform within 500 m. & \T{ข้อ 17}{clause 17}, item 9 \T{(ก)}{part 1} \\
+Commerce over 10,000 m² & A road at least 16 m wide, or a rail platform within 500 m. & \T{ข้อ 17}{clause 17}, item 9 \T{(ข)}{part 2} \\
+Distance to the rail platform & 500 m. & \T{ข้อ 37}{clause 37}, Bangkok plan \\
+\bottomrule
+\end{tabular}}
+
+\begin{itemize}
+\item The tool counts hotel rooms as the hotel floor area divided by 40 m² per room. This is an assumption.
+\item Mixed use counts all its floor area as commerce, because the tool does not know the share.
+\item The plan also asks, in \T{ข้อ 36}{clause 36}, for a road frontage as long as the road is wide. The tool checks this.
+\item The tool does not check whether the road continues to meet another road, or how near the plot is to it. The check says so.
+\end{itemize}
+
+\subsection{Front setback from the road}
+
+A \emph{setback} is the strip along the road where no building may stand.
+It depends on the road width and on the building. MR 55 \T{ข้อ 41}{clause 41} sets it.
+
+\begin{itemize}
+\item A building is \emph{covered} by the strip rules if it has more than 2 floors or is higher than 8 m.
+\item A hotel, office, retail building, mixed-use building, shophouse and townhouse are always covered.
+\item A lower condominium or house, with 2 floors and 8 m or less, is not covered on a road of 6 m or more.
+\end{itemize}
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{2.6cm}L{6.22cm}L{6.22cm}}
+\toprule
+Road width & Covered building & Building of 2 floors and 8 m or less\\
+\midrule
+Under 6 m & 6 m from the centre line of the road. & 3 m from the centre line. \\
+6 m to under 10 m & 6 m from the centre line. & No setback. \\
+10 m to 20 m & One tenth of the road width, from the road edge. & No setback. \\
+Over 20 m & 2 m from the road edge. & No setback. \\
+\bottomrule
+\end{tabular}}
+
+A distance from the centre line is half the road width plus the setback from the road edge. On a 6 m road, 3 m from the centre line is already at the road edge.
+The tool uses the plot edge as the road edge.
+
+\subsection{Height plane from the opposite side of the road}
+
+\begin{itemize}
+\item The \emph{height plane} limits the height of the building by its distance from the road.
+\item At any point, the height may not be more than twice the horizontal distance to the far edge of the nearest road.
+\item Rule: MR 55 \T{ข้อ 44}{clause 44}. A tall building must step back from the road (figure~\ref{fig:heightplane}).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.34cm,y=0.13cm,
+  dim/.style={<->,>=Stealth,thick,edge},
+  lab/.style={font=\small,align=center}]
+  \fill[road] (0,-3) rectangle (10,0);
+  \fill[plotc] (10,-3) rectangle (30,0);
+  \draw[thick] (-3,0) -- (30,0);
+  \fill[bldg2,opacity=0.6] (10,0) -- (10,20) -- (22,44) -- (30,44) -- (30,0) -- cycle;
+  \draw[very thick,edge] (0,0) -- (22,44);
+  \draw[dashed,edge] (10,0) -- (10,20);
+  \node[lab,anchor=north] at (0,-3.5) {far edge\\of the road};
+  \node[lab,anchor=north] at (10,-3.5) {near edge of the road\\= plot edge};
+  \node[lab,anchor=north] at (24,-3.5) {inside the plot};
+  \node[lab,font=\scriptsize] at (5,-1.5) {road};
+  \draw[dim] (0,-20) -- node[above,font=\small]{road width: 10 m} (10,-20);
+  \node[lab,anchor=west] at (11,10) {height here:\\ 2 × 10 m\\ = 20 m};
+  \node[lab,anchor=east] at (-1,44) {sloping line:\\ height = 2 $\times$ distance\\ from the far edge};
+  \node[lab] at (27,10) {allowed\\ space};
+  \draw[dim] (20,0) -- (20,40);
+  \draw[dotted,edge] (20,0) -- (20,40);
+  \node[lab,anchor=west] at (20.8,28) {40 m high,\\ 10 m inside\\ the plot};
+\end{tikzpicture}
+\caption{Side view of the height plane for a road 10 m wide. The thick line is the plane and the light blue area is the allowed space. At the plot edge the height limit is 20 m. At 10 m inside the plot it is 40 m.}
+\label{fig:heightplane}
+\end{figure}
+
+At a corner or between two parallel roads of unequal width, the wider road alone sets the height plane.
+The narrower side then has no height plane.
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{3.5cm}L{8.53cm}L{3cm}}
+\toprule
+Case & Condition for the wider road to govern & Source\\
+\midrule
+Corner of two roads & The plot front on the narrower road is 60 m or less. For a shophouse it is 15 m or less. & \T{ข้อ 46}{clause 46}, MR 55 \\
+Two parallel roads & The roads are 60 m apart or less, and the plot front on the wider road is 60 m or less. & \T{ข้อ 45}{clause 45}, MR 55 \\
+\bottomrule
+\end{tabular}}
+
+\needspace{9cm}
+\subsection{Setback from canals and other water}
+\label{sec:water}
+
+A building near public water, in Thai \T{แหล่งน้ำสาธารณะ}{public water}, must keep its building line back from the edge of the water (figure~\ref{fig:water}). The rule is in MR 55 \T{ข้อ 42}{clause 42}. It applies at any building height.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.55cm,y=0.42cm,
+  dim/.style={<->,>=Stealth,thick,edge},
+  lab/.style={font=\small,align=center}]
+  \fill[blue!15] (-1,7) rectangle (17,10);
+  \fill[plotc] (0,0) rectangle (16,7);
+  \fill[orange!25] (0,4) rectangle (16,7);
+  \fill[bldg] (2,1) rectangle (14,4);
+  \draw[edge] (0,0) rectangle (16,7);
+  \draw[very thick,edge] (-1,7) -- (17,7);
+  \draw[dashed,edge] (0,4) -- (16,4);
+  \node[lab] at (8,8.5) {canal, 5 m wide};
+  \node[lab] at (8,5.5) {no building here};
+  \node[lab,text=white] at (8,2.5) {building};
+  \draw[dim] (14.5,4) -- node[left,font=\small]{3 m} (14.5,7);
+  \node[lab,anchor=west] at (17.3,7) {plot edge\\= water boundary};
+  \node[lab,anchor=west] at (17.3,4) {building line};
+\end{tikzpicture}
+\caption{Plan view of a plot beside a canal 5 m wide. The tool uses the plot edge as the water boundary. The orange strip is 3 m wide and stays free of buildings. The side distances are not drawn.}
+\label{fig:water}
+\end{figure}
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{4cm}L{6.83cm}L{4.2cm}}
+\toprule
+Rule & Value & Source\\
+\midrule
+River, canal or ditch under 10 m wide & The building line is at least 3 m from the water boundary. & \T{ข้อ 42}{clause 42}, MR 55 \\
+River, canal or ditch 10 m wide or more & The building line is at least 6 m from the water boundary. & \T{ข้อ 42}{clause 42}, MR 55 \\
+Large water: marsh, lake or sea & The building line is at least 12 m from the water boundary. & \T{ข้อ 42}{clause 42}, MR 55 \\
+Exemptions & A bridge, dam, fence, drain, pier, sign, boat yard or open car park may stand in the strip. They do not change the envelope. & \T{ข้อ 42}{clause 42}, MR 55 \\
+\bottomrule
+\end{tabular}}
+
+\begin{itemize}
+\item The tool cannot find water. You mark the plot edge and, for a canal, type its width (section~\ref{sec:markwater}).
+\item The strip applies on every floor, basements included. A water edge has no height plane.
+\item The strip combines with the side distances and the 6 m clearance. The strictest one applies.
+\item An edge marked as water and as a road counts as water only. The road setback and the height plane do not apply there.
+\end{itemize}
+
+\subsection{Side and rear distances}
+
+These rules cover a building under 23 m.
+
+\begin{itemize}
+\item The first set applies to walls with a window, door, vent or balcony. The tool assumes every wall has openings.
+\item The second set is the clear space all round the building.
+\end{itemize}
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{4cm}L{6.83cm}L{4.2cm}}
+\toprule
+Building height & Distance from the plot line & Source\\
+\midrule
+Up to 9 m & Walls and balconies at least 2 m away. & \T{ข้อ 50}{clause 50}, MR 55 \\
+Over 9 m and under 23 m & Walls and balconies at least 3 m away. & \T{ข้อ 50}{clause 50}, MR 55 \\
+Up to 15 m & Clear space of at least 1 m all round. & \T{ข้อ 55}{clause 55}, city bylaw \\
+Over 15 m & Clear space of at least 2 m all round. & \T{ข้อ 55}{clause 55}, city bylaw \\
+\bottomrule
+\end{tabular}}
+
+\begin{itemize}
+\item The tool takes the larger of the two values on every floor.
+\item It uses the height of the whole building to pick the value, not the height of the floor.
+\item On a road edge, the tool takes the largest of the road setback, the clear space all round and the height plane.
+\end{itemize}
+
+\subsection{High-rise and extra-large buildings}
+
+A \emph{high-rise} building is 23 m or taller. An \emph{extra-large} building has a total floor area of 10,000 m² or more, all floors counted.
+MR 33 adds four rules.
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{3.3cm}L{7.93cm}L{3.8cm}}
+\toprule
+Rule & Value & Source\\
+\midrule
+Clearance & The outer edge of the building, above and below ground, keeps at least 6 m from the plot lines and from public roads. Foundations do not count. This replaces the side and all-round distances. & \T{ข้อ 4}{clause 4}, MR 33 \\
+Fire road & A road with a surface at least 6 m wide, free of cover, runs all round the building. Fire engines can then enter and leave easily. The 6 m clearance strip leaves room for it. The tool does not check the road surface. & \T{ข้อ 3}{clause 3}, MR 33 \\
+Access frontage & One side of the plot is at least 12 m long on a public road with a right-of-way of at least 10 m. This is for a building up to 30,000 m². & \T{ข้อ 2}{clause 2}, MR 33 \\
+Road width above 30,000 m² & The road must be at least 18 m wide. This is our reading. A building on a road of 10 m to under 18 m is capped at 30,000 m² of floor area, basements included. & \T{ข้อ 2}{clause 2}, MR 33 \\
+\bottomrule
+\end{tabular}}
+
+\begin{itemize}
+\item Edges of the plot on the same road add up to the 12 m only if the plot line turns by 20 degrees or less between them.
+\item The rule also asks that the road joins another road of the same width. The tool cannot check this, and the check says ``not checked''.
+\item A house type (detached house, townhouse or shophouse) is never a high-rise or extra-large building in the tool. Each row unit counts as its own building.
+\end{itemize}
+
+\subsection{Parking}
+
+The city bylaw sets the number of stalls in \T{ข้อ 84}{clause 84}. A part of a stall counts as one stall, in \T{ข้อ 85}{clause 85}.
+
+\tablehead{\toprule
+Building & Stalls needed & Source\\
+\midrule}
+\begin{supertabular}{L{3.3cm}L{9.13cm}L{2.6cm}}
+Condominium & 1 for each unit of 60 m² net or more. Net is 75\% of gross (assumed). & \T{ข้อ 84(3)}{clause 84(3)} \\
+Hotel & 10 for the first 30 rooms. Then 1 for each 5 rooms up to 100 rooms. Then 1 for each 10 rooms. & \T{ข้อ 84(2)}{clause 84(2)} \\
+Office & 1 for each 60 m², from 300 m². & \T{ข้อ 84(6)}{clause 84(6)} \\
+Retail or commerce & 1 for each 60 m², from 300 m². This is our reading. The rate for a department store, 1 for each 20 m², is not used. & \T{ข้อ 84(18)}{clause 84(18)} \\
+Mixed use & Each use is counted alone and rounded up. Then the counts are added. & \T{ข้อ 85}{clause 85} \\
+Shophouse or townhouse & At least 1 for each unit. A unit over 240 m² (all floors) needs 1 for each 120 m². & \T{ข้อ 84(11)}{clause 84(11)} \\
+Detached house & The bylaw gives no count. The design assumes 2 covered parking spaces. & Our assumption \\
+Large building & More than 2,000 m² of floor area, or 15 m high or more with more than 1,000 m². It also needs 1 for each 120 m². The larger count applies. & \T{ข้อ 84(16)}{clause 84(16)}
+\end{supertabular}\nopagebreak\par\vspace{-0.9\parskip}\noindent\rule{\linewidth}{0.08em}
+
+\begin{itemize}
+\item The tool assumes 30 m² per stall in a podium or basement, with aisles and ramps.
+\item A design for a condominium, mixed-use building or hotel provides at least 0.5 stall for each unit or room, even when the bylaw asks for fewer. The market gives 0.5 to 0.83.
+\item A row house unit parks in one row of stalls, each 2.5 m by 5 m, across its width.
+\end{itemize}
+
+\subsection{Floor area bonuses}
+\label{sec:bonus}
+
+The Bangkok plan gives extra floor area for some public benefits. Each bonus adds to the base ratio of 8 : 1.
+The Bonus panel in the Designs tab shows the result as you type.
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{5cm}L{7.83cm}L{2.2cm}}
+\toprule
+Bonus & Extra floor area and limit & Source\\
+\midrule
+Housing for low-income residents \newline \T{ที่อยู่อาศัยสำหรับผู้มีรายได้น้อย}{housing for people with low income} & At most 4 times the floor area of that housing. At most 20\% of the base ratio. & \T{ข้อ 52}{clause 52} \\
+Public open space \newline \T{ที่โล่งเพื่อประโยชน์สาธารณะ}{open space for public benefit} & At most 5 times the area of that space. At most 20\% of the base ratio. Public buildings only (hotel, office, retail, mixed use). & \T{ข้อ 53}{clause 53} \\
+Public parking near a rail station \newline \T{ที่จอดรถยนต์สำหรับประชาชนทั่วไป}{car parking for the general public} & At most 30 m² for each extra public stall. At most 20\% of the base ratio. The plot must lie within 500 m of an open rail platform. Public buildings only. The extra stalls do not count in the floor area ratio or open space ratio. & \T{ข้อ 54}{clause 54} \\
+Rain water tank \newline \T{พื้นที่รับน้ำ}{water retention area} & A tank of 1 m³ for each 50 m² of land gives 5\% of the base ratio. A tank under that gives nothing. A larger tank gives 5\% times the ratio, up to 10\%. & \T{ข้อ 55}{clause 55} \\
+Energy-saving building \newline \T{อาคารประหยัดพลังงาน}{energy-saving building} & Level 1, 2, 3 or 4 gives 5\%, 10\%, 15\% or 20\% of the base ratio. & \T{ข้อ 56}{clause 56} \\
+All bonuses together & At most 20\% of the base ratio, so 1.6 (8 becomes 9.6). The national limit of 10 : 1 still applies. & \T{ข้อ 57}{clause 57} \\
+\bottomrule
+\end{tabular}}
+
+The tool makes three readings where the plan is not clear.
+
+\begin{itemize}
+\item The rain tank rule says ``in proportion'' and gives no formula. The tool uses the smaller reading in the table.
+\item The plan lists named stations for the parking bonus. The tool does not check that list. It accepts any open rail platform within 500 m, and the panel says so.
+\item The plan names the public building, in Thai \T{อาคารสาธารณะ}{public building}. The tool reads it as hotel, office, retail and mixed use. It gives the public-space and station bonuses to no condominium and no house.
+\end{itemize}
+
+\subsection{Basements and floor area}
+
+\begin{itemize}
+\item Every floor counts in the floor area, basements too. The plan names no exemption for parking floors, except the extra public parking of the station bonus.
+\item If the official text exempts parking floors, the tool counts too much floor area.
+\item A basement is 3 m high. A design may have up to 4 basement floors.
+\item Basements may hold at most half of the floor area limit of the plot.
+\item A basement does not count as the largest floor for the open space rule.
+\item For a high-rise, the 6 m clearance also applies below ground.
+\end{itemize}
+
+\subsection{Special control areas}
+\label{sec:special}
+
+Some parts of Bangkok have their own local building laws, in Thai \T{ข้อบัญญัติ}{bylaw or ordinance}, besides the rules in this chapter. The tool knows five that touch a ย.10 (very high density residential zone) area.
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{6.2cm}L{2.2cm}L{6.65cm}}
+\toprule
+Area & Year (B.E.) & What the tool shows\\
+\midrule
+Victory Monument surroundings & 2522 & The warning of section~\ref{sec:drawing}. \\
+Suan Chitralada Palace surroundings & 2525 & The same warning. \\
+Benchakitti Park surroundings & 2547 & The same warning. \\
+North-South road (Charoen Rat road) & 2540 & The same warning. \\
+Retail and wholesale commercial buildings & 2548 & One line, for retail and mixed use only. \\
+\bottomrule
+\end{tabular}}
+
+\begin{itemize}
+\item The tool only warns. It applies no limit from these areas.
+\item The reason: we could not read the official texts of these laws, so we do not know their limits. A guess would mislead.
+\item The map data comes from the BMA. If the data does not load, a short note says so, and the result stays.
+\item The map data keeps only the areas that touch ย.10. Inside ย.10 it matches the BMA layer. A plot outside ย.10 (preview mode) may get no warning, even when it lies in a control area.
+\item The retail law (2548) is the same: only 1 of its 4 map areas is kept. A secondary source says it covers commercial buildings of 300 m² or more. We could not confirm this.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\section{How the 3D envelope is built}
+
+The tool builds the envelope floor by floor, in the steps of figure~\ref{fig:envsteps}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  stp/.style={draw=edge,fill=box,rounded corners=3pt,align=center,text width=2.5cm,minimum height=2.6cm,font=\small},
+  arr/.style={-{Stealth[length=2.5mm]},thick,edge}]
+  \node[stp] (a) {\textbf{1. Start with the plot}};
+  \node[stp,right=0.55cm of a] (b) {\textbf{2. Remove the setbacks} and side distances};
+  \node[stp,right=0.55cm of b] (c) {\textbf{3. Apply the height plane} at the top of each floor};
+  \node[stp,right=0.55cm of c] (d) {\textbf{4. Cut into floors} of 3.0 or 3.5 m};
+  \node[stp,right=0.55cm of d] (e) {\textbf{5. Limit by the floor area ratio and open space}};
+  \foreach \x/\y in {a/b,b/c,c/d,d/e} \draw[arr] (\x) -- (\y);
+\end{tikzpicture}
+\caption{The envelope is built in five steps, from the bare plot to the final limit. Read the boxes from left to right.}
+\label{fig:envsteps}
+\end{figure}
+
+\begin{itemize}
+\item Each floor is 3.0 m high. An office floor, and the ground floor of a retail or mixed-use building, are 3.5 m high.
+\item The envelope stops at 200 m, or when a floor is smaller than 20 m².
+\item The height plane uses the top of each floor, which is the strict choice.
+\item Floors fill from the ground up until the floor area limit is used. The last floor may be partial. The 3D envelope shows whole floors.
+\item The footprint of each floor is the envelope floor or the open space limit, whichever is smaller (see section~\ref{sec:openspace}).
+\item Without a road frontage, the tool applies no road setback and no height plane. A note says so.
+\end{itemize}
+
+\subsection{The height options}
+
+The tool tries several height options. Each option has its own height limit and its own distances.
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{3.5cm}L{1.9cm}L{1.9cm}L{7.31cm}}
+\toprule
+Option & Side distance & Clear space all round & Notes\\
+\midrule
+Up to 9 m & 2 m & 1 m & Walls with openings keep 2 m. Rule: MR 55 \T{ข้อ 50}{clause 50}. \\
+2 floors and 8 m or less & 2 m & 1 m & For a condominium or detached house only. No road setback on a road of 6 m or more. \\
+9 m to 15 m & 3 m & 1 m & \\
+15 m to under 23 m & 3 m & 2 m & Not for a house type. \\
+High-rise, up to 200 m & 6 m clearance & 6 m clearance & Only if a first rough size estimate reaches 23 m or 10,000 m² and the access test passes. Rule: MR 33 \T{ข้อ 2}{clause 2}. Not for a house type. \\
+\bottomrule
+\end{tabular}}
+
+\begin{itemize}
+\item Every option below 23 m keeps the floor area under 10,000 m², except for a house type.
+\item A detached house, townhouse or shophouse uses the options up to 15 m. Floors are limited to 3, 3 and 4. See chapter~\ref{sec:designs}.
+\item The first rough size estimate treats the whole plot as one block. It decides whether the tool builds the high-rise option.
+\end{itemize}
+
+\subsection{How the tool picks one option}
+
+\begin{enumerate}
+\item For each option the tool builds concept designs.
+\item It shows the option whose best passing design holds the most floor area above ground. Parking floors do not count in this area.
+\item Options within 0.5\% of each other tie, and the taller one shows.
+\item If no design passes, the best design of any kind decides.
+\item A note in the Envelope tab names the option and says why it won.
+\end{enumerate}
+
+To save time, the tool builds designs only for options near the largest envelope, and for the best option below 23 m. A tall tower is sometimes a poor choice, so the tool compares it with the lower options.
+
+% ------------------------------------------------------------------
+\section{Concept designs}
+\label{sec:designs}
+
+\subsection{Shapes for each building type}
+
+The tool makes up to three designs for each building type. The corner unit design needs a plot with a road on two adjacent edges. For each shape it tries a small set of values and keeps the best. Figures~\ref{fig:shapes1}, \ref{fig:shapes2} and~\ref{fig:shapes3} sketch the shapes.
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{4.5cm}L{10.96cm}}
+\toprule
+Building type & Design shapes\\
+\midrule
+Condominium, hotel, office, retail, mixed use & Slab. Podium and tower. L-shape. \\
+Detached house & Compact house. Wide house. Courtyard house. \\
+Townhouse and shophouse & Row. Row with rear yard. Row with corner unit. \\
+\bottomrule
+\end{tabular}}
+
+\newcommand{\plan}[1]{%
+\begin{tikzpicture}[scale=0.55]
+  \fill[road] (-0.3,-0.6) rectangle (4.3,0);
+  \fill[plotc] (0,0) rectangle (4,3);
+  \draw[edge] (0,0) rectangle (4,3);
+  #1
+\end{tikzpicture}}
+\newcommand{\shape}[3]{\begin{minipage}[t]{0.31\textwidth}\centering #1\\[0.3em]{\small\textbf{#2}\\ #3}\end{minipage}}
+
+\begin{figure}[htbp]
+\centering
+\shape{\plan{\fill[bldg] (0.3,0.3) rectangle (3.7,1.4);}}{Slab}{One bar along the main road.}\hfill
+\shape{\plan{\fill[bldg2] (0.3,0.3) rectangle (3.7,2.4); \fill[bldg] (0.9,0.8) rectangle (2.9,1.9);}}{Podium and tower}{A wide base with a tower on top. Parking sits in the podium or a basement.}\hfill
+\shape{\plan{\fill[bldg] (0.3,0.3) -- (3.7,0.3) -- (3.7,1.2) -- (1.2,1.2) -- (1.2,2.7) -- (0.3,2.7) -- cycle;}}{L-shape}{Two bars joined at a corner. The open space stays in one piece. It suits odd plots.}
+\caption{The three shapes for tall building types, in plan. The grey strip is the road, the beige area is the plot and blue is the building. The light blue base of the podium is the wide lower part.}
+\label{fig:shapes1}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\shape{\plan{\fill[bldg] (1.3,0.9) rectangle (2.7,2.1);}}{Compact house}{A square block.}\hfill
+\shape{\plan{\fill[bldg] (0.4,0.7) rectangle (3.6,1.7);}}{Wide house}{A long block along the road.}\hfill
+\shape{\plan{\fill[bldg] (0.8,0.6) rectangle (3.2,2.3); \fill[plotc] (1.5,1.1) rectangle (2.5,1.8);}}{Courtyard house}{A block around an open court.}
+\caption{The three shapes for a detached house, in plan. Each block stands on the plot beside the road. The courtyard house has an open court in the middle.}
+\label{fig:shapes2}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\shape{\plan{\foreach \i in {0,...,4} {\fill[bldg] (0.3+0.72*\i,0.7) rectangle (0.3+0.72*\i+0.66,2.3);}}}{Row}{Units side by side, each 4 to 6 m wide.}\hfill
+\shape{\plan{\foreach \i in {0,...,4} {\fill[bldg] (0.3+0.72*\i,0.7) rectangle (0.3+0.72*\i+0.66,1.5);} \node[font=\tiny] at (2,2.2) {rear yard};}}{Row with rear yard}{A shorter row. It leaves a large rear yard of 10 m by default.}\hfill
+\shape{\begin{tikzpicture}[scale=0.55]
+  \fill[road] (-0.3,-0.6) rectangle (4.3,0);
+  \fill[road] (-0.6,-0.6) rectangle (0,3);
+  \fill[plotc] (0,0) rectangle (4,3);
+  \draw[edge] (0,0) rectangle (4,3);
+  \fill[bldg] (0.3,0.7) rectangle (1.5,2.3);
+  \foreach \i in {0,...,2} {\fill[bldg2] (1.6+0.72*\i,0.7) rectangle (1.6+0.72*\i+0.66,2.3);}
+\end{tikzpicture}}{Row with corner unit}{A wider unit at the corner. The plot needs a road on two adjacent edges.}
+\caption{The three shapes for a townhouse or shophouse, in plan. Look at the rear yard in the middle shape and at the wider corner unit in the right shape.}
+\label{fig:shapes3}
+\end{figure}
+
+\subsection{Floors, units and the core}
+
+The tool uses these assumptions. They come from housing listings, not from the law. The tool labels them ``assumed''.
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{10.26cm}L{5.2cm}}
+\toprule
+Assumption & Value\\
+\midrule
+Net area as a share of gross floor area & 75\% \\
+Gross floor area of one unit & 45 m² (slider 25 to 120 m²) \\
+Gross floor area of one hotel room & 40 m² \\
+Floor area for one parking stall & 30 m² \\
+Core share of the floor & 15\% (check range 12 to 18\%) \\
+Floors of a detached house, townhouse, shophouse & At most 3, 3 and 4. Rule: MR 55 \T{ข้อ 1}{clause 1}. \\
+Basement floor height, and most basement floors & 3 m, 4 floors \\
+\bottomrule
+\end{tabular}}
+
+\begin{itemize}
+\item The \emph{core} holds the lifts, stairs and shafts. It takes 12 to 18\% of the floor area.
+\item Every floor of a tall building has a core. The tool looks for a place for the core on each floor.
+\item The core slider moves from 10 to 20\%, but the check passes only from 12 to 18\%.
+\item If no core fits on a floor, the check fails, and the note names the floors.
+\end{itemize}
+
+\subsection{Row house rules}
+
+MR 55 and the city bylaw set the rules for shophouses and townhouses.
+The clauses are MR 55 \T{ข้อ 2}{clause 2}, 3, 4, 34 and 36, and city bylaw \T{ข้อ 57}{clause 57}.
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{5cm}L{10.46cm}}
+\toprule
+Rule & Value\\
+\midrule
+Unit width & 4 to 6 m \\
+Unit depth in the tool & 4 to 16 m. The legal depth is up to 24 m, but over 16 m the unit needs an inner shaft for light and air. The tool does not model this. \\
+Ground floor of a unit & At least 30 m² (shophouse) or 24 m² (townhouse) \\
+Units in a row & At most 10 \\
+Length of a row & At most 40 m \\
+Space between rows & 4 m \\
+Rear yard & At least 3 m (shophouse) or 2 m (townhouse) \\
+Corner unit, length along the narrower road & At most 15 m (shophouse) or 60 m (townhouse) \\
+\bottomrule
+\end{tabular}}
+
+\subsection{The pass or fail checks}
+
+Each design card has a checklist. Each row shows a value, a limit and a margin, and names the clause.
+A design passes when every row passes.
+
+{\small\hyphenpenalty=10000\noindent\begin{tabular}{L{4.2cm}L{11.26cm}}
+\toprule
+Check & What it means\\
+\midrule
+Floor area ratio & The floor area divided by the plot area stays within the limit. \\
+Open space ratio & Open space is at least 4\% of the floor area. \\
+Open space on plot & Open space is at least 30\% (or 10\%) of the plot. \\
+Open space vs largest floor & Open space is at least 30\% of the largest floor. Residential types only. \\
+Planting area on the ground & Half of the required open space is ground that can hold plants. The tool assumes all open ground can be planted. It does not take off paving and pools. \\
+Floors outside the envelope & No floor sticks out of the envelope. \\
+Height within the envelope & The top of the building is not higher than the height option allows. \\
+Parking stalls & The design provides at least the stalls the bylaw asks for. \\
+Access frontage & The plot has the road frontage MR 33 asks for. It shows only for a building of 23 m or more, or 10,000 m² or more. \\
+Use condition & The road or rail condition of section~\ref{sec:useconds} holds. It shows only for a hotel, office or commerce above the sizes in that section. \\
+Core share & A core of 12 to 18\% fits on every floor. Tall building types only. \\
+Row house checks & Unit width, ground floor per unit, longest row, rear yard, and length along the narrower road at a corner. Townhouse and shophouse only. \\
+\bottomrule
+\end{tabular}}
+
+\subsection{Environmental review note}
+
+An \emph{environmental impact assessment} (EIA) is a study of how a project affects its surroundings. A large building usually needs one before it gets a permit.
+
+\begin{itemize}
+\item A design with 80 or more homes carries a note in its summary. Homes are condominium units, or the homes of a mixed-use design.
+\item A hotel design with 80 or more rooms carries the same note, with ``rooms''.
+\item The note reads: ``A building with 80 or more units usually needs an environmental impact assessment (EIA) before a permit. The tool does not check this.''
+\item The figure of 80 comes from secondary sources. We did not read the 2023 (B.E. 2566) announcement of the national environment office, ONEP.
+\end{itemize}
+
+\subsection{How the tool picks a design}
+
+\begin{enumerate}
+\item For each shape the tool tries a small set of values.
+\item It keeps the design that passes all checks and has the most floor area above ground. Parking floors do not count.
+\item A tie goes to the design with fewer floors.
+\item If no design passes at full size, the tool tries smaller ones. The limits are 10,000 m² of floor area (office, retail, mixed use), 5,000 m² (retail, mixed use) and 80 rooms (hotel).
+\item When basement parking is too small at 4 floors, the tool leaves out the top floors until the stalls fit. The summary says so.
+\end{enumerate}
+
+The search is a small set of trials. A better design may exist.
+
+\subsection{The limiting-rule card}
+
+The card names the rule that stops the design from growing. The tool picks the first case that applies.
+
+\begin{enumerate}
+\item The best design fails. The card leads with its failing checks.
+\item A house design has reached its floor limit (3 floors, or 4 for a shophouse) and holds less than 90\% of the smaller of the floor area limit and the envelope. The card names the floor limit.
+\item Parking is short at 4 basement floors. The card says so and suggests podium parking or larger units.
+\item The design holds less than 90\% of the smaller of the floor area limit and the envelope. The card names its tightest check.
+\item Otherwise the card names the rule that limits the envelope.
+\end{enumerate}
+
+To find the rule that limits the envelope, the tool does these steps.
+
+\begin{itemize}
+\item It switches off each rule in turn: road setback, height plane, side distance, open space, 6 m clearance and the access cap.
+\item It compares the floor area each time. The rule whose removal adds the most floor area is the limiting rule.
+\item If the design already holds all the floor area the floor area ratio allows, that ratio is the limiting rule.
+\end{itemize}
+
+\subsection{How what-ifs are found}
+
+The tool repeats the whole calculation with one input changed. It tests these changes.
+
+\begin{itemize}
+\item The next road width: 10, 12, 16, 20 or 30 m. If a use or access check fails or limits the design, the tool changes the widest road. Otherwise it changes the narrowest road.
+\item The energy bonus at level 4.
+\item A rain tank of twice the required volume.
+\end{itemize}
+
+A change stays in the list if the best design passes with it, and the change either fixes a failing result or adds floor area above ground.
+
+\begin{itemize}
+\item The list shows up to 3 changes, with the fixes first.
+\item The tool never changes the building type.
+\item The gain shown is the change in floor area above ground, with parking floors left out. It matches the result after you press Apply.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\needspace{6cm}
+\section{Limits of the tool}
+\label{sec:limits}
+
+\tablehead{\toprule
+Item & What the tool does\\
+\midrule}
+\begin{supertabular}{L{4.3cm}L{11.16cm}}
+Zones other than ย.10 (very high density residential zone) & The tool shows them as a preview only. It has not verified them. \\
+Road width & The tool estimates it unless you set it. Confirm it on site. \\
+Building height & The tool estimates it for most buildings. It uses it only for shadows and the map. \\
+Road boundary & The tool uses the plot edge as the road boundary. It does not handle a road drawn through the plot. \\
+Walls with openings & The tool treats every wall as a wall with openings. A solid wall may sit closer. \\
+Front space of the city bylaw & The tool does not apply the 6 m or 12 m front space for buildings over 3 floors. The rule is in \T{ข้อ 52(6)}{clause 52(6)} of the city bylaw. \\
+House of 300 m² or less & The bylaw allows less than 1 m of clear space all round. The tool does not apply this and keeps 1 m. \\
+Fire road & The Rules tab shows the 6 m clear road round a high-rise. The 6 m clearance strip leaves room for it. The tool does not check the road surface. The rule is in MR 33 \T{ข้อ 3}{clause 3}. \\
+Water & The tool cannot find canals or other water. You must mark them. The tool uses the plot edge as the water boundary. \\
+Special control areas & The tool warns when the plot touches one. It does not check their height or use limits. \\
+Airports & All ย.10 (very high density residential zone) areas are about 12 km or more from the Don Mueang runways and 15 km or more from the Suvarnabhumi runways. The tool does not check airport height limits. \\
+Environmental review & The tool shows a note for 80 or more homes or rooms. It does not check whether you need an assessment. \\
+Road continuity & The tool does not check that the road joins another road of the same width, or how near the plot is to it. \\
+Station bonus & The tool counts any open rail platform within 500 m. It does not check the list of named stations. \\
+Rain tank bonus & The tool uses a smaller reading of the plan than the text may allow. \\
+Hotel and retail readings & The tool treats a hotel as not residential (10\% open space). It uses 1 stall for each 60 m² for retail. Both are our readings. \\
+Basements in floor area & The tool counts them like all other floors. The official text may exempt parking floors. \\
+Row houses & The tool does not model depth over 16 m, the inner shaft for light and air, the front yard of a row off a road, and some wall rules. \\
+Unit sizes, stalls and core & The tool uses assumptions from listings, not from the law. \\
+Design search & The tool tries a small set of designs. A better design may exist. \\
+Plot across two zones & The tool uses the zone at one point and shows a warning. \\
+Planned roads & The tool does not show them. It uses today's road width for setbacks. \\
+Shadows & The tool uses Bangkok time only. It estimates the heights of nearby buildings. \\
+The 2013 plan & The tool uses the 2013 plan, not the draft of the next revision, which is not in force. We did not reach the official gazette text of the plan, so a secondary copy supports this. \\
+Amendments & The tool uses the 2001 original of the city bylaw. Later amendments are not confirmed. \\
+Other rules & The tool does not check any rule not listed in chapter~\ref{sec:rules}. It does not cover costs, structure, fire safety or permits.
+\end{supertabular}\nopagebreak\par\vspace{-0.9\parskip}\noindent\rule{\linewidth}{0.08em}
+
+% ------------------------------------------------------------------
+\appendix
+\section{Glossary}
+
+\tablehead{\toprule
+Term & Meaning\\
+\midrule}
+\begin{supertabular}{L{4cm}L{11.46cm}}
+B.E. & Buddhist Era, the Thai year count. Subtract 543 to get the Gregorian year. \\
+Binding rule & The rule that limits the design. The limiting-rule card names it. \\
+Bonus & Extra floor area given for a public benefit. \\
+Canal setback & The strip along public water where no building may stand. It is 3, 6 or 12 m, by the type and width of the water. \\
+Clearance & The 6 m free strip round a high-rise building. \\
+Concept design & A simple building shape that tests the rules. \\
+Core & The lifts, stairs and shafts of a building. \\
+EIA & Environmental impact assessment. A study of how a project affects its surroundings. \\
+Envelope & The largest 3D volume the rules allow. \\
+Extra-large building & A building of 10,000 m² total floor area or more. \\
+Floor area & The area of all floors, basements included. \\
+Floor area ratio (FAR) & Total floor area divided by plot area. \\
+Footprint & The ground area a building covers. \\
+Frontage & A plot edge that lies on a road. \\
+Gross and net area & Gross includes walls, corridors and the core. Net is the part you can sell or let. \\
+Height plane & A sloping limit. Height is at most 2 times the distance to the far edge of the road. \\
+High-rise building & A building of 23 m or more. \\
+ODbL & Open Database Licence. You may copy and use the data if you credit the source and share changes under the same licence. \\
+Open space ratio (OSR) & Open space divided by total floor area. \\
+Overture & Overture Maps Foundation, a group that publishes open map data, here the building outlines. \\
+Planting area & Ground that lets water soak in and holds plants. \\
+Podium & The wide lower floors of a building, under a tower. \\
+Rai, ngan, wah & Thai land units. 1 rai = 400 square wah = 1,600 m². 1 ngan = 100 square wah. 1 square wah = 4 m². \\
+Right-of-way & The width of a road from plot line to plot line. \\
+Setback & The strip along the road where no building may stand. \\
+Slab & A building shape that is one long bar. \\
+Soi & A side street. \\
+Special control area & A map area with its own local building law. The tool warns about it and does not check its limits. \\
+Stall & One car parking space. \\
+What-if & A change to one input, with the result shown before you apply it.
+\end{supertabular}\nopagebreak\par\vspace{-0.9\parskip}\noindent\rule{\linewidth}{0.08em}
+
+\section{Thai terms}
+
+\tablehead{\toprule
+Thai & Meaning in English\\
+\midrule}
+\begin{supertabular}{L{5.6cm}L{9.86cm}}
+ย.10 & Zone ย.10, very high density residential, brown on the map \\
+ข้อ & Clause (a numbered part of a law) \\
+พ.ศ. & Buddhist Era (B.E.), the Thai year count \\
+กฎกระทรวง & Ministerial regulation \\
+ข้อบัญญัติกรุงเทพมหานคร & Bangkok Metropolitan bylaw \\
+ผังเมืองรวม & Comprehensive plan \\
+เขตทาง & Right-of-way \\
+อาคารสาธารณะ & Public building \\
+อาคารขนาดใหญ่ & Large building \\
+อาคารสูง & High-rise building \\
+อาคารขนาดใหญ่พิเศษ & Extra-large building \\
+อัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดิน & Floor area ratio \\
+อัตราส่วนของที่ว่างต่อพื้นที่อาคารรวม & Open space ratio \\
+พื้นที่น้ำซึมผ่านได้เพื่อปลูกต้นไม้ & Planting area that lets water soak in \\
+ที่ว่าง & Open space \\
+ที่จอดรถ & Parking \\
+ระยะร่น & Setback \\
+แหล่งน้ำสาธารณะ & Public water (river, canal, ditch, marsh, lake or sea) \\
+ข้อบัญญัติ & Bylaw or ordinance (a local law) \\
+ข้อบัญญัติฯรอบอนุสาวรีย์ชัยสมรภูมิ & Victory Monument surroundings bylaw \\
+ห้องแถว & Row house (old style) \\
+ตึกแถว & Shophouse \\
+บ้านแถว & Townhouse \\
+ที่อยู่อาศัยสำหรับผู้มีรายได้น้อย & Housing for people with low income \\
+ที่โล่งเพื่อประโยชน์สาธารณะ & Open space for public benefit \\
+ที่จอดรถยนต์สำหรับประชาชนทั่วไป & Car parking for the general public \\
+พื้นที่รับน้ำ & Water retention area \\
+อาคารประหยัดพลังงาน & Energy-saving building \\
+ไร่ งาน วา & Rai, ngan, wah (Thai land units)
+\end{supertabular}\nopagebreak\par\vspace{-0.9\parskip}\noindent\rule{\linewidth}{0.08em}
+
+\Needspace{8\baselineskip}
+\section{Laws and plans used}
+
+\tablehead{\toprule
+Thai title & English meaning and short name in this guide\\
+\midrule}
+\begin{supertabular}{L{6.2cm}L{9.26cm}}
+ผังเมืองรวมกรุงเทพมหานคร พ.ศ. 2556 & Bangkok Comprehensive Plan of 2013 (B.E. 2556). Short name: Bangkok plan. \\
+กฎกระทรวง ฉบับที่ 33 (พ.ศ. 2535) & Ministerial Regulation no. 33 of 1992 (B.E. 2535), under the Building Control Act. Short name: MR 33. It covers high-rise and extra-large buildings. \\
+กฎกระทรวง ฉบับที่ 55 (พ.ศ. 2543) & Ministerial Regulation no. 55 of 2000 (B.E. 2543), under the Building Control Act. Short name: MR 55. It covers setbacks, height planes and row houses. \\
+ข้อบัญญัติกรุงเทพมหานคร เรื่อง ควบคุมอาคาร พ.ศ. 2544 & Bangkok Metropolitan bylaw on building control of 2001 (B.E. 2544). Short name: city bylaw. \\
+พระราชบัญญัติควบคุมอาคาร พ.ศ. 2522 & Building Control Act of 1979 (B.E. 2522). \\
+พระราชบัญญัติการผังเมือง พ.ศ. 2562 & Town Planning Act of 2019 (B.E. 2562). Section 111 keeps the 2013 plan in force until a new plan replaces it.
+\end{supertabular}\nopagebreak\par\vspace{-0.9\parskip}\noindent\rule{\linewidth}{0.08em}
+
+\end{document}

@@ -1,16 +1,24 @@
 import * as Collapsible from '@radix-ui/react-collapsible';
 import { ChevronDown, Target } from 'lucide-react';
+import { ruleHover } from '../map/highlight';
 import type { EngineResult } from '../types';
 import { meaningOf } from './glossary';
+import { useHoverProps } from './hover';
 import { firstMr, spellMr } from './mr';
 import { Term } from './parts';
 
 export default function RulesTab({ result }: { result: EngineResult }) {
   const mr = firstMr(result.rules.map((r) => r.clause));
+  const { props: hoverProps } = useHoverProps();
   return (
     <ul className="rules">
       {result.rules.map((r, i) => (
-        <li key={r.id} className="rule" data-applies={r.applies}>
+        <li
+          key={r.id}
+          className="rule"
+          data-applies={r.applies}
+          {...hoverProps(ruleHover(r.id, result.planes))}
+        >
           <Collapsible.Root>
             <div className="rule-head">
               <Collapsible.Trigger className="rule-trigger">

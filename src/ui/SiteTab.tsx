@@ -34,7 +34,6 @@ export interface SiteProps {
   tooMany?: number;
   frontages: RoadFrontage[];
   onFrontages: (next: RoadFrontage[]) => void;
-  onHover: (edge: number | null) => void;
   loading: boolean;
   error?: string;
   platform: Platform | null;
@@ -191,7 +190,6 @@ export default function SiteTab(p: SiteProps) {
             frontages={p.frontages}
             onChange={p.onFrontages}
             onRemoved={p.focusResult}
-            onHover={p.onHover}
             noRoadData={p.noRoadData}
           />
           {p.platform && (

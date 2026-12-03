@@ -23,6 +23,7 @@ import {
   rowUnitStalls,
 } from '../rules/parking';
 import {
+  EIA_UNITS,
   EXTRA_LARGE_M2,
   FAR_CLAUSE,
   HIGH_RISE_M,
@@ -843,7 +844,13 @@ function parkingSentence(plan: Plan): string {
   return pod > 0 ? `Parking in ${count(pod, 'podium floor')}.` : '';
 }
 
-function tallSummary(lead: string, c: Cand): string {
+/** Homes (condo, mixed use) or hotel rooms. Empty below the threshold. */
+export function eiaNote(units: number | null, type: BuildingType): string {
+  if (units === null || units < EIA_UNITS) return '';
+  return `A building with ${EIA_UNITS} or more ${type === 'hotel' ? 'rooms' : 'units'} usually needs an environmental impact assessment (EIA) before a permit. The tool does not check this.`;
+}
+
+function tallSummary(lead: string, c: Cand, type: BuildingType): string {
   const { plan } = c;
   const units =
     plan.units === null ? '' : `About ${count(plan.units, 'unit')}, assumed ${c.p.unit} m² each.`;
@@ -860,6 +867,7 @@ function tallSummary(lead: string, c: Cand): string {
     parkingSentence(plan),
     units,
     ...scaled,
+    eiaNote(plan.units, type),
   ]
     .filter(Boolean)
     .join(' ');
@@ -889,7 +897,7 @@ function tallKinds(type: BuildingType): Kind[] {
       name: 'Slab',
       specs: [spec('depth', 'Bar depth', 'm', 10, 30, 1, [18, 15, 22, 12]), ...common],
       build: (g, p) => tallPlan(g, 'slab', p),
-      say: (_, c) => tallSummary(`One bar, ${c.p.depth} m deep, along the main road.`, c),
+      say: (_, c) => tallSummary(`One bar, ${c.p.depth} m deep, along the main road.`, c, type),
     },
     {
       id: 'podium-tower',
@@ -916,6 +924,7 @@ function tallKinds(type: BuildingType): Kind[] {
             ? `A ${podium}-floor podium with a tower on top. The tower is ${c.p.share}% of the podium.`
             : `A ${podium}-floor podium with no tower.`,
           c,
+          type,
         );
       },
     },
@@ -933,6 +942,7 @@ function tallKinds(type: BuildingType): Kind[] {
         tallSummary(
           `Two bars joined at a corner, each ${c.p.depth} m deep. This keeps the open space in one piece.`,
           c,
+          type,
         ),
     },
   ];

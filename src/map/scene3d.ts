@@ -2,4 +2,5 @@
 export { buildContextMeshes } from './context3d';
 export { showDesign } from './designMesh';
 export { showEnvelope } from './envelopeMesh';
+export { showHover } from './hoverMesh';
 export { threeLayer } from './threeLayer';

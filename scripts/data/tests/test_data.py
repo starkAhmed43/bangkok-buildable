@@ -1,14 +1,17 @@
 import sys
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pytest
 from shapely.geometry import LineString, box
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 import buildings  # noqa: E402
 import cells  # noqa: E402
 import gaps  # noqa: E402
+import ordinances  # noqa: E402
 import osm  # noqa: E402
 import widths  # noqa: E402
 import zoning  # noqa: E402
@@ -145,3 +148,50 @@ def test_platform_status():
     assert osm.platform_status({"railway": "platform"}, True, False) == "construction"
     assert osm.platform_status({"railway": "platform"}, True, True) == "operating"
     assert osm.platform_status({"railway": "platform"}, False, False) == "operating"
+
+
+def _ordinance_rows():
+    sq = lambda x: box(100.0 + x, 13.0, 100.001 + x, 13.001)  # noqa: E731
+    rows = [
+        ("2.1", "บริเวณที่ 1", sq(0)),  # touches ย.10
+        ("2.1", "บริเวณที่ 2", sq(0.0005)),  # second zone of the same ordinance, overlaps ย.10
+        ("3.1", "x", sq(0)),  # excluded
+        ("7.2", "x", sq(0)),  # excluded
+        ("2.8", "x", sq(0.5)),  # far from ย.10
+    ]
+    return gpd.GeoDataFrame(
+        {
+            "BD_CODE": [r[0] for r in rows],
+            "BD_SHORTNAME": [f" short {r[0]} " for r in rows],
+            "BD_SITE": [r[1] for r in rows],
+            "BD_URL1": ["http://x/a.pdf "] * len(rows),
+        },
+        geometry=[r[2] for r in rows],
+        crs=4326,
+    )
+
+
+def test_ordinances_keep_only_touching_and_not_excluded():
+    y10 = box(100.0004, 13.0004, 100.0006, 13.0006)
+    out = ordinances.select(_ordinance_rows(), y10)
+    assert list(out.c) == ["2.1"]  # one merged row; 3.1 and 7.2 excluded; 2.8 too far
+    assert out.y.iloc[0] == 2522
+    assert out.e.iloc[0] == "Victory Monument surroundings"
+    assert out.t.iloc[0] == "short 2.1"
+    assert "u" not in out.columns
+    assert out.geometry.iloc[0].geom_type == "Polygon"  # the two zones merge into one polygon
+    assert out.geometry.iloc[0].contains(box(100.0004, 13.0004, 100.0006, 13.0006))
+
+
+def test_ordinances_thai_name_loses_the_year():
+    rows = _ordinance_rows()
+    rows["BD_SHORTNAME"] = "ข้อบัญญัติฯรอบอนุสาวรีย์ พ.ศ. ๒๕๒๒ และฉบับที่ ๒ พ.ศ. ๒๕๓๕"
+    out = ordinances.select(rows, box(100.0004, 13.0004, 100.0006, 13.0006))
+    assert out.t.iloc[0] == "ข้อบัญญัติฯรอบอนุสาวรีย์"
+
+
+def test_ordinances_unknown_code_stops_the_run():
+    rows = _ordinance_rows()
+    rows.loc[0, "BD_CODE"] = "9.9"
+    with pytest.raises(SystemExit, match="9.9"):
+        ordinances.select(rows, box(100.0004, 13.0004, 100.0006, 13.0006))

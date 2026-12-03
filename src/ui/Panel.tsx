@@ -1,11 +1,13 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { Box, Building2, MapPin, Scale, TriangleAlert } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import type { Ordinance } from '../data/ordinances';
 import type { EngineResult } from '../types';
 import type { DesignsProps } from './DesignsTab';
 import EnvelopeTab, { type EnvelopeProps } from './EnvelopeTab';
 import { count, num } from './format';
+import { HoverContext } from './hover';
 import { ErrorBlock, Placeholder, Skeleton, Spinner } from './parts';
 import RulesTab from './RulesTab';
 import SiteTab, { type SiteProps } from './SiteTab';
@@ -34,6 +36,9 @@ export interface PanelProps {
   error?: string;
   onRetry: () => void;
 }
+
+type Ordinances = { list: Ordinance[]; failed: boolean };
+const NO_ORDINANCES: Ordinances = { list: [], failed: false };
 
 const HEIGHTS = ['peek', 'middle', 'full'] as const;
 export type SheetHeight = (typeof HEIGHTS)[number];
@@ -106,6 +111,7 @@ export default function Panel({
   const waiting = busy && !result;
   const updating = busy && result !== null;
   const [tab, setTab] = useState('site');
+  const setHover = useContext(HoverContext);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusResult = useCallback(() => heading.current?.focus(), []);
   const siteProps = {
@@ -125,6 +131,28 @@ export default function Panel({
   };
   const { plot } = site;
   const preview = site.zone !== null && site.zone.zone !== 'ย.10';
+  // The ordinance code and data load on demand (turf is in a shared lazy chunk). The last answer stays until the next one comes, so the callout does not flicker.
+  const [ordinances, setOrdinances] = useState(NO_ORDINANCES);
+  useEffect(() => {
+    if (!plot) {
+      setOrdinances(NO_ORDINANCES);
+      return;
+    }
+    let stale = false;
+    import('../data/ordinances')
+      .then((m) => m.ordinancesAt(plot))
+      .then(
+        (list) => !stale && setOrdinances({ list, failed: false }),
+        () => !stale && setOrdinances({ list: [], failed: true }),
+      );
+    return () => {
+      stale = true;
+    };
+  }, [plot]);
+  const controls = ordinances.list.filter((o) => !o.retail);
+  const retail =
+    ordinances.list.some((o) => o.retail) &&
+    (site.buildingType === 'retail' || site.buildingType === 'mixed');
   const live = status ?? (result ? summaryOf(result) : '');
   const noResult = (text: string) => (
     <Placeholder
@@ -158,7 +186,15 @@ export default function Panel({
           {live}
         </div>
         {error && <ErrorBlock message={error} onRetry={onRetry} />}
-        <Tabs.Root value={tab} onValueChange={setTab} className="tabs-root" ref={tabsRoot}>
+        <Tabs.Root
+          value={tab}
+          onValueChange={(next) => {
+            setHover(null);
+            setTab(next);
+          }}
+          className="tabs-root"
+          ref={tabsRoot}
+        >
           <Tabs.List className="tabs" aria-label="Panel sections">
             {TABS.map(({ id, label, Icon }) => (
               <Tabs.Trigger key={id} value={id} className="tab">
@@ -170,6 +206,28 @@ export default function Panel({
           {preview && (
             <p className="callout warn preview">
               <TriangleAlert size={16} aria-hidden /> Preview only. Only zone ย.10 is checked.
+            </p>
+          )}
+          {controls.map((o) => (
+            <p key={o.code} className="callout warn preview">
+              <TriangleAlert size={16} aria-hidden />
+              <span>
+                Special control area: {o.name} ordinance, B.E. {o.year} (
+                <span lang="th">{o.thai}</span>). This area may have its own height or use limits.
+                The tool does not check them. Check with the BMA.
+              </span>
+            </p>
+          ))}
+          {retail && (
+            <p className="callout warn preview">
+              <TriangleAlert size={16} aria-hidden /> The 2548 Bangkok ordinance on retail and
+              wholesale buildings may limit this building. The tool does not check it.
+            </p>
+          )}
+          {ordinances.failed && (
+            <p className="note ordinance-note">
+              The special control area data did not load. The tool does not check these areas. Check
+              with the BMA.
             </p>
           )}
           {status && <Spinner label={status} className="status-chip" />}

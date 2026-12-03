@@ -1,4 +1,5 @@
 import type { EngineResult, RulePlane, XY, ZoneInfo } from '../types';
+import { useHoverProps } from './hover';
 import { Qty, Section } from './parts';
 import { ShadowControls, type ShadowProps } from './ShadowControls';
 import { PLANE_KINDS, PLANE_STYLE } from './tokens';
@@ -30,6 +31,7 @@ export interface EnvelopeProps {
 }
 
 export default function EnvelopeTab({ result, zone, kinds, onKinds, shadows }: EnvelopeProps) {
+  const { props: hoverProps } = useHoverProps();
   if (!result) return <p>Draw a plot to see the space the building may fill.</p>;
   const toggle = (k: PlaneKind) => {
     const next = new Set(kinds);
@@ -75,8 +77,16 @@ export default function EnvelopeTab({ result, zone, kinds, onKinds, shadows }: E
             </thead>
             <tbody>
               {result.envelope.map((s, i) => (
-                <tr key={s.z0}>
-                  <td>{i + 1}</td>
+                <tr key={s.z0} {...hoverProps({ planes: [], slice: i })}>
+                  <td>
+                    <button
+                      type="button"
+                      className="floor-btn"
+                      aria-label={`Show floor ${i + 1} on the map`}
+                    >
+                      {i + 1}
+                    </button>
+                  </td>
                   <td>
                     <Qty value={s.z0} digits={1} /> to <Qty value={s.z1} unit="m" digits={1} />
                   </td>

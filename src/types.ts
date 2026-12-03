@@ -32,12 +32,22 @@ export interface RoadFrontage {
   name: string | null;
   roadId: string | null;
 }
+/**
+ * A plot edge that runs along public water (MR 55 ข้อ 42). A channel is a river, canal or ditch and
+ * needs its width. A large water body is a marsh, lake or sea.
+ */
+export type WaterEdge = { edge: number } & (
+  | { kind: 'channel'; widthM: number }
+  | { kind: 'large' }
+);
 export interface EngineInput {
   requestId: number;
   plot: LngLat[];
   zone: ZoneInfo;
   buildingType: BuildingType;
   frontages: RoadFrontage[];
+  /** A water edge replaces any road frontage on the same edge. Absent means none. */
+  waterEdges?: WaterEdge[];
   railDistanceM: number | null;
   bonuses: { id: string; amount: number }[];
   designParams: Record<string, Record<string, number>>; // designId -> paramId -> value

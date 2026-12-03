@@ -1,5 +1,12 @@
-import { CLEARANCE_M, HIGH_RISE_M, MAX_ENVELOPE_M, MIN_SLICE_M2, roadSetbackM } from '../rules/y10';
-import type { FloorSlice, RoadFrontage, XY } from '../types';
+import {
+  CLEARANCE_M,
+  HIGH_RISE_M,
+  MAX_ENVELOPE_M,
+  MIN_SLICE_M2,
+  roadSetbackM,
+  waterSetbackM,
+} from '../rules/y10';
+import type { FloorSlice, RoadFrontage, WaterEdge, XY } from '../types';
 import { band, cut, ringsArea } from './clip';
 
 export interface Edge {
@@ -7,6 +14,8 @@ export interface Edge {
   b: XY;
   len: number;
   frontage: RoadFrontage | null;
+  /** MR 55 ข้อ 42. A water edge has no frontage and no height plane. */
+  water?: WaterEdge | null;
 }
 
 /** Rule groups. Turning one off shows how much floor area it removes. */
@@ -84,16 +93,22 @@ export function frontSetbackM(f: RoadFrontage, v: Variant, off?: Set<Group>): nu
   );
 }
 
+/** Distance in metres from one plot edge to the building, before the height plane: the strip, the clearance and the side distances. */
+export function stripM(e: Edge, v: Variant, off?: Set<Group>): number {
+  const clear = v.clearance && !off?.has('clearance') ? CLEARANCE_M.value : 0;
+  const plain = Math.max(clear, off?.has('side') ? 0 : Math.max(v.sideM, v.allRoundM));
+  if (e.water) return Math.max(plain, off?.has('setback') ? 0 : waterSetbackM(e.water));
+  return e.frontage ? frontSetbackM(e.frontage, v, off) : plain;
+}
+
 /** Distance in metres from each plot edge to the building at a slice with top height z1. */
 function distances(edges: Edge[], z1: number, o: EnvelopeOpts): number[] {
   const { variant: v, off } = o;
-  const clear = v.clearance && !off?.has('clearance') ? CLEARANCE_M.value : 0;
   return edges.map((e, i) => {
-    if (e.frontage) {
-      const plane = off?.has('height') || o.dropPlane.has(i) ? 0 : z1 / 2 - e.frontage.widthM;
-      return Math.max(0, frontSetbackM(e.frontage, v, off), plane);
-    }
-    return Math.max(clear, off?.has('side') ? 0 : Math.max(v.sideM, v.allRoundM));
+    const strip = stripM(e, v, off);
+    if (e.water || !e.frontage) return strip;
+    const plane = off?.has('height') || o.dropPlane.has(i) ? 0 : z1 / 2 - e.frontage.widthM;
+    return Math.max(0, strip, plane);
   });
 }
 

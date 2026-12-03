@@ -109,6 +109,11 @@ describe('high-rise, MR 33', () => {
     expect(access?.pass).toBe(true);
     expect(access?.value).toBeCloseTo(40, 3);
   });
+  it('shows the fire road row for a high-rise and not for a low-rise, MR 33 ข้อ 3', () => {
+    expect(r.rules.find((x) => x.id === 'fire-road')?.applies).toBe(true);
+    const low = compute(input({ frontages: [front(0, 6)] }));
+    expect(low.rules.find((x) => x.id === 'fire-road')?.applies).toBe(false);
+  });
   it('fills the mass from the ground up to the FAR limit', () => {
     // Coverage cap min(1400, 1538, 2000 - 4% x 16000 = 1360) = 1360, but the floor is 1064 or less.
     expect(r.checks.find((c) => c.id === 'far')?.value).toBeCloseTo(8, 6);
