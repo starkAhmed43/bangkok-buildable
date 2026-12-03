@@ -8,8 +8,9 @@ interface Cell {
   r: FeatureCollection<LineString, RoadProps>;
 }
 
+export const MAP_DATA_FAILED = 'The map data did not load. Check your connection and try again.';
 const BASE = import.meta.env.BASE_URL;
-const WIDTH_SRC: WidthSrc[] = ['osm', 'lanes', 'class'];
+const WIDTH_SRC: WidthSrc[] = ['osm', 'lanes', 'class', 'gap'];
 const DEFAULT_WIDTH_M = 6;
 
 let index: Promise<{ k: string; bbox: Box }[]> | undefined;
@@ -18,10 +19,15 @@ const seen = new Set<string>();
 const buildings: Feature[] = [];
 const listeners = new Set<() => void>();
 
+/** Any failure, such as no network or a page that is not JSON, gives one plain message. */
 async function fetchJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}data/${path}`);
-  if (!res.ok) throw new Error('Could not load the map data.');
-  return res.json();
+  try {
+    const res = await fetch(`${BASE}data/${path}`);
+    if (!res.ok) throw new Error();
+    return await res.json();
+  } catch {
+    throw new Error(MAP_DATA_FAILED);
+  }
 }
 
 function loadIndex() {

@@ -16,7 +16,7 @@ export interface ZoneInfo {
   areaId: number | null;
   source: 'bma';
 }
-export type WidthSrc = 'osm' | 'lanes' | 'class' | 'user';
+export type WidthSrc = 'osm' | 'lanes' | 'class' | 'gap' | 'user';
 export interface RoadLine {
   id: string;
   name: string | null;
@@ -66,6 +66,8 @@ export interface EngineResult {
   plotAreaM2: number;
   plotRai: { rai: number; ngan: number; wah: number };
   maxFloorAreaM2: number;
+  /** Floor area the envelope holds, after the FAR and 10,000 m² limits. */
+  envelopeUsableM2: number;
   minOpenSpaceM2: number;
   maxHeightM: number;
   maxFloors: number;

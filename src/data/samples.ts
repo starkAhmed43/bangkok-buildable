@@ -30,7 +30,7 @@ export const SAMPLE_PLOTS: SamplePlot[] = [
     id: 'narrow-soi',
     name: 'Narrow soi',
     description:
-      'A plot on a soi of 6 m or less. It shows how the road setback and the height plane keep the building low.',
+      'A plot on a narrow soi, about 6 m wide. It shows how the road setback and the height plane keep the building low.',
     plot: [
       [100.546158, 13.718998],
       [100.545845, 13.71873],

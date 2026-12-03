@@ -72,7 +72,7 @@ export const BONUSES: BonusSpec[] = [
         ? PUBLIC_ONLY
         : c.railDistanceM !== null && c.railDistanceM <= STATION_M
           ? null
-          : `The plot must be within ${STATION_M} m of a rail station.`,
+          : `The plot must be within ${STATION_M} m of a rail platform.`,
     // Extra floor area is at most 30 m² per extra stall.
     gainFar: perUnit(30),
   },

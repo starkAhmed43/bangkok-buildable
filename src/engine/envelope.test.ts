@@ -1,15 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import type { XY } from '../types';
 import { ringsArea } from './clip';
-import { compute } from './compute';
-import { type Edge, widerRoadGoverns } from './envelope';
+import { accessOf, compute } from './compute';
+import { buildSlices, type Edge, VARIANTS, widerRoadGoverns } from './envelope';
 import { front, input, rectXY, ZONE } from './test-utils';
 
-const low = { ...ZONE, far: 1.5 }; // 3 floors fill the FAR, so the building up to 9 m wins
+const low = { ...ZONE, far: 1.5 }; // 3 floors fill the FAR
 const mid = { ...ZONE, far: 4 }; // needs 7 floors, so the building under 23 m wins
 const sliceArea = (r: ReturnType<typeof compute>, i: number) => ringsArea(r.envelope[i].rings);
 const near = (v: number, expected: number) =>
   expect(Math.abs(v - expected) / expected).toBeLessThan(0.002);
+
+const edgesWith = (plot: XY[], fronts: ReturnType<typeof front>[] = []): Edge[] =>
+  plot.map((a, i) => {
+    const b = plot[(i + 1) % plot.length];
+    return {
+      a,
+      b,
+      len: Math.hypot(b[0] - a[0], b[1] - a[1]),
+      frontage: fronts.find((f) => f.edge === i) ?? null,
+    };
+  });
+/** Ground floor of one variant. The shown variant is the one with the best design, so tests that study a rule pick the variant. */
+const groundOf = (
+  key: keyof typeof VARIANTS,
+  fronts: ReturnType<typeof front>[],
+  plot = rectXY(40, 50),
+) => {
+  const edges = edgesWith(plot, fronts);
+  return buildSlices(plot, edges, {
+    variant: VARIANTS[key],
+    dropPlane: widerRoadGoverns(edges, false),
+    heights: Array(30).fill(3),
+  });
+};
 
 describe('road setback, MR 55 ข้อ 41 (40 x 50 plot, edge 0 on the road, condo)', () => {
   // Ground floor, top 3 m: side and rear 2 m, so x = 36. Road strip d, so y = 50 - d - 2.
@@ -19,23 +43,17 @@ describe('road setback, MR 55 ข้อ 41 (40 x 50 plot, edge 0 on the road, co
     [15, 1.5, 46.5], // 10-20 m: 15/10 = 1.5
     [25, 2, 46], // > 20 m: 2
   ])('road %s m gives a %s m strip', (w, _d, y) => {
-    const r = compute(input({ zone: low, frontages: [front(0, w)] }));
-    near(sliceArea(r, 0), 36 * y);
+    near(ringsArea(groundOf('A', [front(0, w)])[0].rings), 36 * y);
   });
   it('lets a low building skip the strip on a road of 6 m or more', () => {
     // Detached, FAR 0.8: 1600 m2 fits in 2 floors under 8 m. Road 8 m: no strip, but 1 m all round (bylaw ข้อ 55), so y = 50 - 1 - 2 = 47.
-    const r = compute(
-      input({ buildingType: 'detached', zone: { ...ZONE, far: 0.8 }, frontages: [front(0, 8)] }),
-    );
-    expect(r.envelope).toHaveLength(2);
-    near(sliceArea(r, 0), 36 * 47);
+    const slices = groundOf('A-low', [front(0, 8)]);
+    expect(slices).toHaveLength(2);
+    near(ringsArea(slices[0].rings), 36 * 47);
   });
   it('keeps 3 m from the centreline of a road under 6 m for a low building', () => {
     // Road 4 m: 3 - 4/2 = 1 m, so y = 50 - 1 - 2 = 47
-    const r = compute(
-      input({ buildingType: 'detached', zone: { ...ZONE, far: 0.8 }, frontages: [front(0, 4)] }),
-    );
-    near(sliceArea(r, 0), 36 * 47);
+    near(ringsArea(groundOf('A-low', [front(0, 4)])[0].rings), 36 * 47);
   });
 });
 
@@ -101,9 +119,11 @@ describe('high-rise, MR 33', () => {
     // Floors 3 m: z1 up to 21 (7 floors). Coverage 1400, each floor >= 1400, usable 7 x 1400 = 9800.
     const s = compute(input({ frontages: [front(0, 6)] }));
     expect(s.envelopeMode).toBe('low-rise');
-    expect(s.checks.find((c) => c.id === 'access')?.pass).toBe(false);
+    // 9,800 m² and 21 m: the building is below both thresholds, so no access check shows.
+    expect(s.checks.find((c) => c.id === 'access')).toBeUndefined();
     expect(s.envelope.at(-1)?.z1).toBeCloseTo(21, 9);
     expect(s.checks.find((c) => c.id === 'far')?.value).toBeCloseTo(9800 / s.plotAreaM2, 2);
+    expect(s.notes.join(' ')).toMatch(/fails the MR 33 ข้อ 2 access test/);
     expect(s.rules.find((x) => x.id === 'access')).toMatchObject({ applies: true, binding: true });
   });
   it('caps the building at 30,000 m² on a road under 18 m, MR 33 ข้อ 2', () => {
@@ -127,7 +147,8 @@ describe('high-rise, MR 33', () => {
   it('gives no high-rise on a road under 10 m', () => {
     const r = compute(input({ plotXY: rectXY(60, 80), frontages: [front(0, 8)] }), false);
     expect(r.envelopeMode).toBe('low-rise');
-    expect(r.checks.find((c) => c.id === 'access')).toMatchObject({ pass: false });
+    expect(r.checks.find((c) => c.id === 'access')).toBeUndefined();
+    expect(r.rules.find((x) => x.id === 'access')).toMatchObject({ applies: true });
   });
 });
 
@@ -143,8 +164,7 @@ describe('plot shapes', () => {
       [20, 50],
       [0, 50],
     ];
-    const r = compute(input({ plotXY: l, zone: low }));
-    near(sliceArea(r, 0), 1376);
+    near(ringsArea(groundOf('A', [], l)[0].rings), 1376);
   });
 });
 
@@ -287,7 +307,7 @@ describe('corner and parallel roads, MR 55 ข้อ 45-46', () => {
 
 describe('access frontage, MR 33 ข้อ 2', () => {
   const access = (xy: XY[], fronts: ReturnType<typeof front>[]) =>
-    compute(input({ plotXY: xy, frontages: fronts })).checks.find((c) => c.id === 'access')!;
+    accessOf(edgesWith(xy, fronts), 0);
   it('adds collinear edges on one road', () => {
     // 16 x 4 plot, south edge split into 8 m + 8 m on one road of 12 m.
     const xy: XY[] = [
@@ -297,13 +317,20 @@ describe('access frontage, MR 33 ข้อ 2', () => {
       [16, 4],
       [0, 4],
     ];
-    expect(access(xy, [front(0, 12, 'r'), front(1, 12, 'r')])).toMatchObject({ pass: true });
-    expect(access(xy, [front(0, 12, 'r'), front(1, 12, 'r')]).value).toBeCloseTo(16, 3);
+    expect(access(xy, [front(0, 12, 'r'), front(1, 12, 'r')]).frontM).toBeCloseTo(16, 3);
   });
   it('does not add edges around a corner, even on one road id', () => {
     const r = access(rectXY(8, 8), [front(0, 12, 'r'), front(1, 12, 'r')]);
-    expect(r.value).toBeCloseTo(8, 3);
-    expect(r.pass).toBe(false);
+    expect(r.frontM).toBeCloseTo(8, 3);
+  });
+  it('shows no access check for a low building on a plot with no frontage', () => {
+    const r = compute(input({ plotXY: rectXY(10, 25) }));
+    expect(r.checks.find((c) => c.id === 'access')).toBeUndefined();
+  });
+  it('shows a passing access check for a high-rise', () => {
+    const r = compute(input({ plotXY: rectXY(60, 80), frontages: [front(0, 12)] }), false);
+    expect(r.envelopeMode).toBe('high-rise');
+    expect(r.checks.find((c) => c.id === 'access')).toMatchObject({ pass: true });
   });
 });
 

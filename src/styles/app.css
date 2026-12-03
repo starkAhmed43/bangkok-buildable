@@ -17,7 +17,6 @@ body {
 }
 h1,
 h2,
-h3,
 p,
 ul,
 dl,
@@ -129,17 +128,31 @@ select {
 h2 {
   font-size: var(--t-lg);
 }
-h3 {
+.section > h2,
+h2.sub {
   font-size: var(--t-sm);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--muted);
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.tab-body[hidden] {
+  display: none;
+}
 .section {
   margin-top: var(--s-5);
 }
-.section > h3 {
+.section > h2 {
   margin-bottom: var(--s-2);
 }
 .lead {
@@ -200,6 +213,26 @@ h3 {
   flex: none;
   margin-top: 2px;
 }
+.callout.preview {
+  margin: var(--s-2) var(--s-4) 0;
+  border-left: 4px solid var(--warn);
+  font-weight: 600;
+}
+.draw-status {
+  margin: var(--s-2) 0;
+  font-weight: 600;
+  color: var(--accent);
+}
+.site-tab {
+  display: flex;
+  flex-direction: column;
+}
+footer a {
+  text-decoration: underline;
+}
+.maplibregl-ctrl-attrib a {
+  text-decoration: underline;
+}
 
 /* Controls */
 button {
@@ -226,6 +259,7 @@ button.primary:hover {
   background: #104a8e;
 }
 input[type="number"],
+input[type="text"],
 input[type="date"],
 select {
   padding: 7px var(--s-2);
@@ -288,7 +322,8 @@ input[type="range"] {
 .sample-name {
   font-weight: 600;
 }
-.sample-note {
+.sample-note,
+.sample-type {
   font-size: var(--t-sm);
   color: var(--muted);
 }
@@ -466,11 +501,11 @@ button.check-body:hover:not(:disabled) {
 .frontage + .frontage {
   margin-top: 0;
 }
-h3 + .frontages,
-h3 + .empty-note {
+h2.sub + .frontages,
+h2.sub + .empty-note {
   margin-top: var(--s-1);
 }
-.panel h3:not(.section > h3) {
+.panel h2.sub {
   margin: var(--s-4) 0 var(--s-1);
 }
 
@@ -624,7 +659,7 @@ h3 + .empty-note {
   border-radius: var(--r-md);
   background: var(--warn-soft);
 }
-.binding-card h3 {
+.binding-card h2 {
   margin: 2px 0 var(--s-1);
   font-size: var(--t-lg);
   font-weight: 600;
@@ -882,7 +917,7 @@ h3 + .empty-note {
     position: fixed;
     inset: auto 0 0 0;
     width: 100%;
-    height: var(--sheet-peek, 40dvh);
+    height: var(--sheet-peek, max(40dvh, 18rem));
     border-left: 0;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
     box-shadow: var(--shadow-2);
@@ -900,7 +935,7 @@ h3 + .empty-note {
   }
   .maplibregl-ctrl-bottom-left,
   .maplibregl-ctrl-bottom-right {
-    margin-bottom: var(--sheet-peek, 40dvh);
+    margin-bottom: var(--sheet-peek, max(40dvh, 18rem));
   }
   .sheet-handle {
     display: flex;
@@ -926,8 +961,7 @@ h3 + .empty-note {
     padding-bottom: var(--s-2);
   }
   .panel-head p {
-    margin-top: 0;
-    font-size: var(--t-xs);
+    display: none;
   }
   .status-chip {
     margin: var(--s-1) var(--s-3) 0;
@@ -941,6 +975,9 @@ h3 + .empty-note {
   .tab-body {
     padding: var(--s-3);
   }
+  .callout.preview {
+    margin: var(--s-1) var(--s-3) 0;
+  }
   .error-block {
     margin: 0 var(--s-3) var(--s-2);
   }
@@ -950,6 +987,7 @@ h3 + .empty-note {
   .tab,
   .info,
   input[type="number"],
+  input[type="text"],
   input[type="date"],
   select {
     min-height: 44px;
@@ -985,6 +1023,51 @@ h3 + .empty-note {
   .maplibregl-ctrl-group button {
     width: 44px;
     height: 44px;
+  }
+
+  /* The start screen puts Draw and the first sample above the fold at the peek height. */
+  .site-tab[data-start="true"] .intro p,
+  .site-tab[data-start="true"] .sample-note {
+    display: none;
+  }
+  .site-tab[data-start="true"] .intro {
+    order: 0;
+    margin-bottom: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .site-tab[data-start="true"] .intro h2 {
+    font-size: var(--t-md);
+  }
+  .site-tab[data-start="true"] .actions {
+    order: 1;
+    margin: var(--s-2) 0;
+  }
+  .site-tab[data-start="true"] .hint-text {
+    order: 4;
+  }
+  .site-tab[data-start="true"] .samples-block {
+    order: 2;
+  }
+  .site-tab[data-start="true"] .samples-block .collapse,
+  .site-tab[data-start="true"] .samples-block .section {
+    margin: 0;
+  }
+  .site-tab[data-start="true"] .samples-block h2 {
+    display: none;
+  }
+  .site-tab[data-start="true"] .sample {
+    padding: var(--s-2) var(--s-3);
+  }
+  .site-tab[data-start="true"] .type-field {
+    order: 3;
+  }
+  .site-tab[data-start="true"] .toggle {
+    order: 5;
+  }
+  .site-tab[data-start="true"] footer {
+    order: 6;
   }
 }
 

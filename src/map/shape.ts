@@ -2,13 +2,17 @@ import * as THREE from 'three';
 import { groupRings } from '../engine/geo';
 import type { XY } from '../types';
 
+/** A ring that can become a mesh. A non-finite point would give THREE a NaN radius. */
+export const meshable = (ring: number[][]) =>
+  ring.length >= 3 && ring.flat().every(Number.isFinite);
+
 const points = (ring: XY[]) => ring.map(([x, y]) => new THREE.Vector2(x, y));
 
 export const ringShape = (ring: XY[]) => new THREE.Shape(points(ring));
 
 /** One shape per outer ring, with its holes. Counter-clockwise rings are outer, clockwise rings are holes. */
 export function shapesOf(rings: XY[][]): THREE.Shape[] {
-  return groupRings(rings.filter((r) => r.length >= 3)).map(({ outer, holes }) => {
+  return groupRings(rings.filter(meshable)).map(({ outer, holes }) => {
     const shape = ringShape(outer);
     shape.holes = holes.map((h) => new THREE.Path(points(h)));
     return shape;

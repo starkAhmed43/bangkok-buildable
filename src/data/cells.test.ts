@@ -101,9 +101,9 @@ describe('cells', () => {
   it('retries the index and a cell after a failed load', async () => {
     const { loadRoads } = await import('./cells');
     failing.add('cells/index.json');
-    await expect(loadRoads(PLOT)).rejects.toThrow('Could not load');
+    await expect(loadRoads(PLOT)).rejects.toThrow('did not load');
     failing.add('cells/a.json');
-    await expect(loadRoads(PLOT)).rejects.toThrow('Could not load');
+    await expect(loadRoads(PLOT)).rejects.toThrow('did not load');
     expect(await loadRoads(PLOT)).toHaveLength(1);
     expect(calls.filter((c) => c === 'cells/index.json')).toHaveLength(2);
     expect(calls.filter((c) => c === 'cells/a.json')).toHaveLength(2);

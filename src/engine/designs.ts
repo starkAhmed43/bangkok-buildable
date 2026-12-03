@@ -44,9 +44,9 @@ import type {
   FloorUse,
   XY,
 } from '../types';
-import { num } from '../ui/format';
+import { count, num } from '../ui/format';
 import { check, EPS, openSpaceLargestFloorCheck } from './checks';
-import { intersect, outsideArea, ringsArea } from './clip';
+import { intersect, isWithin, ringsArea } from './clip';
 import type { Edge, Variant } from './envelope';
 import {
   at,
@@ -60,6 +60,8 @@ import {
   frameOf,
   layoutRows,
   lShape,
+  PAD_M,
+  padToBox,
   type RowLayout,
   rearGap,
   rect,
@@ -169,7 +171,13 @@ function floorRings(g: Geo, master: XY[][], k: number): XY[][] {
   g.memo.set(master, m);
   if (!m[k]) {
     const same = k > 0 && g.ctx.env[k].rings === g.ctx.env[k - 1].rings;
-    m[k] = same ? floorRings(g, master, k - 1) : intersect(master, g.ctx.env[k].rings);
+    // A master already cut to the ground slice stays as it is, so no edge is cut twice.
+    m[k] =
+      g.ctx.env[k].rings === g.e0
+        ? master
+        : same
+          ? floorRings(g, master, k - 1)
+          : intersect(master, g.ctx.env[k].rings);
   }
   return m[k];
 }
@@ -255,7 +263,9 @@ function tallPlan(g: Geo, kind: string, p: P): Plan | null {
     const sm = (b.s0 + b.s1) / 2;
     const w = b.s1 - b.s0;
     return fitTo(
-      (k) => [rect(f, sm - (k * w) / 2, sm + (k * w) / 2, b.t0, b.t0 + p.depth)],
+      (k) => [
+        rect(f, sm - (k * w) / 2 - PAD_M, sm + (k * w) / 2 + PAD_M, b.t0 - PAD_M, b.t0 + p.depth),
+      ],
       e,
       cap,
     );
@@ -272,7 +282,11 @@ function tallPlan(g: Geo, kind: string, p: P): Plan | null {
     const b = boxOf(f, e);
     const sm = (b.s0 + b.s1) / 2;
     const w = b.s1 - b.s0;
-    return fitTo((k) => [rect(f, sm - (k * w) / 2, sm + (k * w) / 2, b.t0 - 1, b.t1 + 1)], e, cap);
+    return fitTo(
+      (k) => [rect(f, sm - (k * w) / 2 - PAD_M, sm + (k * w) / 2 + PAD_M, b.t0 - 1, b.t1 + 1)],
+      e,
+      cap,
+    );
   };
   const podiumAt = (e: XY[][]) => shapeAt(g, 'podium', podium, e);
   const tower = (e: XY[][]) => {
@@ -419,7 +433,10 @@ function housePlan(g: Geo, kind: string, p: P): Plan | null {
       );
     const layout = g.layouts.get(key);
     if (!layout) return null;
-    m = layout.rects;
+    m = intersect(
+      layout.rects.map((r) => padToBox(f, box, r)),
+      e0,
+    );
     units = layout.units;
     widths = Array.from({ length: units }, (_, i) => (corner && i === 0 ? p.cornerW : p.w));
     rows = {
@@ -541,7 +558,7 @@ function checksOf(g: Geo, plan: Plan, envFail: number[], coreFail: number[]): De
   );
   const farNotes = [
     ctx.bonusFar > 0
-      ? `Base ${ctx.baseFar} plus a bonus of ${num(ctx.bonusFar, 2)} (Plan ข้อ 51-57).`
+      ? `Base FAR of ${ctx.baseFar} : 1 plus a bonus of ${num(ctx.bonusFar, 2)} (Plan ข้อ 51-57).`
       : '',
     plan.exemptM2 > 0
       ? `The ${fmt(plan.exemptM2)} m² of extra public parking is not counted (Plan ข้อ 54).`
@@ -667,7 +684,10 @@ function checksOf(g: Geo, plan: Plan, envFail: number[], coreFail: number[]): De
               pass: false,
               margin: -min,
               shown: `0% on those floors (range ${range})`,
-              note: `${floorRange(coreFail.map((i) => floorLabel(plan, i)))} too narrow for a ${min}-${max}% core.`,
+              note:
+                coreFail.length === plan.basement + layers.length
+                  ? `No ${range} core fits this floor shape.`
+                  : `${floorRange(coreFail.map((i) => floorLabel(plan, i)))} too narrow for a ${range} core.`,
             },
         coreFail,
       ),
@@ -743,7 +763,11 @@ function search(g: Geo, kind: string, specs: PSpec[], build: (p: P) => Plan | nu
   const over = g.ctx.params[kind] ?? {};
   let all: P[] = [{}];
   for (const s of specs) {
-    const vals = over[s.id] !== undefined ? [over[s.id]] : s.grid;
+    // A value outside the slider range is moved to the nearest end. One that is not a number is ignored.
+    const set = Number.isFinite(over[s.id])
+      ? Math.min(s.max, Math.max(s.min, over[s.id]))
+      : undefined;
+    const vals = set !== undefined ? [set] : s.grid;
     all = all.flatMap((p) => vals.map((v) => ({ ...p, [s.id]: v })));
   }
   const bestOf = (extra: P): Cand | null => {
@@ -815,24 +839,24 @@ const spec = (
 
 function parkingSentence(plan: Plan): string {
   const pod = plan.layers.filter((l) => l.use === 'parking').length;
-  if (plan.basement > 0) return `Parking in a ${plan.basement}-floor basement.`;
-  return pod > 0 ? `Parking in ${pod} podium floors.` : '';
+  if (plan.basement > 0) return `Parking in ${count(plan.basement, 'basement floor')}.`;
+  return pod > 0 ? `Parking in ${count(pod, 'podium floor')}.` : '';
 }
 
 function tallSummary(lead: string, c: Cand): string {
   const { plan } = c;
   const units =
-    plan.units === null ? '' : `About ${plan.units} units, assumed ${c.p.unit} m² each.`;
+    plan.units === null ? '' : `About ${count(plan.units, 'unit')}, assumed ${c.p.unit} m² each.`;
   const scaled = [
     c.p.rooms ? `Scaled down to ${c.p.rooms} rooms to stay within the use condition.` : '',
     c.p.cap ? `Scaled down to ${fmt(c.p.cap)} m² to stay within the use condition.` : '',
     plan.trimmed > 0
-      ? `The top ${plan.trimmed} floors are left out so that the parking fits in ${MAX_BASEMENTS} basement floors.`
+      ? `The top ${count(plan.trimmed, 'floor')} ${plan.trimmed === 1 ? 'is' : 'are'} left out so that the parking fits in ${count(MAX_BASEMENTS, 'basement floor')}.`
       : '',
   ];
   return [
     lead,
-    `${plan.layers.length} floors, ${fmt(c.gfa)} m² above ground.`,
+    `${count(plan.layers.length, 'floor')}, ${fmt(c.gfa - plan.basementM2)} m² above ground.`,
     parkingSentence(plan),
     units,
     ...scaled,
@@ -885,11 +909,15 @@ function tallKinds(type: BuildingType): Kind[] {
         ...common,
       ],
       build: (g, p) => tallPlan(g, 'podium-tower', p),
-      say: (_, c) =>
-        tallSummary(
-          `A ${c.p.podium}-floor podium with a tower on top. The tower is ${c.p.share}% of the podium.`,
+      say: (_, c) => {
+        const podium = Math.min(c.p.podium, c.plan.layers.length);
+        return tallSummary(
+          c.plan.layers.length > podium
+            ? `A ${podium}-floor podium with a tower on top. The tower is ${c.p.share}% of the podium.`
+            : `A ${podium}-floor podium with no tower.`,
           c,
-        ),
+        );
+      },
     },
     {
       id: 'l-shape',
@@ -923,7 +951,7 @@ function houseKinds(g: Geo): Kind[] {
       spec('footprint', 'Footprint', '% of plot', 5, 80, 5, grid),
     ];
     const say = (shape: string) => (_: Geo, c: Cand) =>
-      `${shape} ${c.plan.layers.length} floors, ${fmt(c.gfa)} m². It covers ${c.p.footprint}% of the plot.`;
+      `${shape} ${count(c.plan.layers.length, 'floor')}, ${fmt(c.gfa)} m². It covers ${c.p.footprint}% of the plot.`;
     return [
       {
         id: 'compact',
@@ -972,7 +1000,7 @@ function houseKinds(g: Geo): Kind[] {
   );
   const say = (extra: (r: RowInfo, c: Cand) => string) => (_: Geo, c: Cand) => {
     const r = c.plan.row!;
-    return `${c.plan.units} ${noun} units, each ${r.unitW} m wide and ${r.depth} m deep, in ${r.rows} ${r.rows === 1 ? 'row' : 'rows'}. ${c.plan.layers.length} floors, ${fmt(c.gfa)} m². ${extra(r, c)}`.trim();
+    return `${count(c.plan.units!, `${noun} unit`)}, each ${r.unitW} m wide and ${r.depth} m deep, in ${count(r.rows, 'row')}. ${count(c.plan.layers.length, 'floor')}, ${fmt(c.gfa)} m². ${extra(r, c)}`.trim();
   };
   const rearSay = (r: RowInfo) => `The rear yard is ${num(r.rearM, 1)} m.`;
   return [
@@ -1026,7 +1054,7 @@ function finish(g: Geo, kind: Kind, c: Cand): Design {
   const coreFail: number[] = [];
   floors.forEach((fl, i) => {
     const k = i - plan.basement;
-    if (outsideArea(fl.rings, ctx.env[Math.max(0, k)].rings) > 0.05) envFail.push(i);
+    if (!isWithin(fl.rings, ctx.env[Math.max(0, k)].rings)) envFail.push(i);
     if (plan.coreShare !== null) {
       fl.core = coreAt(g, fl.rings, plan.coreShare);
       if (!fl.core) coreFail.push(i);

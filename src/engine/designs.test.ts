@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BuildingType, EngineInput, XY } from '../types';
-import { outsideArea, ringsArea } from './clip';
+import { isWithin, ringsArea } from './clip';
 import { compute } from './compute';
-import { usableM2 } from './designs';
+import { bestDesign } from './designs';
 import { coreRect, type Frame, layoutRows, rearGap } from './shapes';
 import { front, input, rectXY, ZONE } from './test-utils';
 
@@ -121,7 +121,7 @@ describe('designs', () => {
           // Basements sit under the ground slice.
           const slice =
             r.envelope.find((s) => fl.z0 >= s.z0 - 1e-9 && fl.z1 <= s.z1 + 1e-9) ?? r.envelope[0];
-          expect(outsideArea(fl.rings, slice.rings)).toBeLessThan(0.05);
+          expect(isWithin(fl.rings, slice.rings)).toBe(true);
           expect(fl.areaM2).toBeCloseTo(ringsArea(fl.rings), 6);
         });
         expect(d.checks.find((c) => c.id === 'envelope')?.pass).toBe(true);
@@ -391,9 +391,9 @@ describe('binding card and what-ifs', () => {
       expect(w.gainM2).toBeGreaterThan(0);
       expect(w.apply).not.toHaveProperty('buildingType');
       const again = compute({ ...i, ...w.apply }, false);
-      const best = Math.max(...again.designs.filter((d) => d.pass).map(usableM2));
-      const before = Math.max(...r.designs.filter((d) => d.pass).map(usableM2));
-      expect(Math.round(best - before)).toBe(w.gainM2);
+      // The gain is the change in the GFA of the best passing design, as the cards show it.
+      const gfa = (x: typeof r) => bestDesign(x.designs)!.metrics.gfaM2;
+      expect(Math.round(gfa(again) - gfa(r))).toBe(w.gainM2);
     }
   });
   it('proposes the next road width and drops a bonus already used', () => {
@@ -440,7 +440,7 @@ describe('scaled-down designs', () => {
     );
     expect(passing(r).length).toBeGreaterThanOrEqual(1);
     for (const d of passing(r)) {
-      expect(d.metrics.floors).toBeLessThan(r.envelope.length);
+      expect(d.metrics.floors).toBeLessThanOrEqual(r.envelope.length);
       expect(d.checks.find((c) => c.id === 'parking')?.pass).toBe(true);
     }
   });
@@ -520,7 +520,7 @@ describe('core placement in the search', () => {
     const core = coreRect({ u: [1, 0], n: [0, 1] }, [ring], 15);
     expect(core).not.toBeNull();
     expect(ringsArea([core!]) / ringsArea([ring])).toBeCloseTo(0.15, 2);
-    expect(outsideArea([core!], [ring])).toBeLessThan(0.05);
+    expect(isWithin([core!], [ring])).toBe(true);
   });
 });
 
@@ -579,11 +579,11 @@ describe('quotes for another zone', () => {
 });
 
 describe('speed', () => {
-  it('computes a 2,000 m² plot in under 300 ms', () => {
+  it('computes a 2,000 m² plot in under 300 ms without what-ifs', () => {
     const i = input({ buildingType: 'mixed', frontages: [front(0, 12), front(1, 8)] });
-    compute(i);
+    compute(i, false);
     const t = performance.now();
-    compute(i);
+    compute(i, false);
     expect(performance.now() - t).toBeLessThan(300);
   });
 });

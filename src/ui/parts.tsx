@@ -2,7 +2,7 @@ import * as Tooltip from '@radix-ui/react-tooltip';
 import { CircleCheck, CircleX, Info, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { Check } from '../types';
-import { num } from './format';
+import { num, unitText } from './format';
 
 /** A number with its unit in a lighter tone. */
 export function Qty({
@@ -17,7 +17,7 @@ export function Qty({
   return (
     <span className="qty">
       {num(value, digits)}
-      {unit && <span className="unit"> {unit}</span>}
+      {unit && <span className="unit">{unitText(value, unit)}</span>}
     </span>
   );
 }
@@ -35,7 +35,7 @@ export function Badge({ pass }: { pass: boolean }) {
 /** Margin to the limit, in words: "1.2 m spare" or "0.8 m over". A very large margin reads "well within". */
 export function Margin({ check }: { check: Check }) {
   if (!Number.isFinite(check.limit) || (check.limit === 0 && check.margin === 0)) return null;
-  const unit = check.unit ? ` ${check.unit}` : '';
+  const unit = check.unit ? unitText(Math.abs(check.margin), check.unit) : '';
   const wide = check.limit > 0 && check.margin > 10 * check.limit;
   return (
     <span className="margin" data-pass={check.pass}>
@@ -51,7 +51,7 @@ export function Margin({ check }: { check: Check }) {
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="section">
-      <h3>{title}</h3>
+      <h2>{title}</h2>
       {children}
     </section>
   );
@@ -73,23 +73,50 @@ export function Facts({ rows }: { rows: [string, ReactNode, string?][] }) {
   );
 }
 
-/** The info icon next to a rule term. A tap or click opens the tip, so touch screens work. */
+/**
+ * The info icon next to a rule term. A hover shows the tip. A click, Space or Enter pins it open
+ * until Escape or another press, so touch screens and keyboards work. The tip stays inside the tab
+ * body, so it never covers the tab bar.
+ */
 export function Term({ th, meaning, label }: { th?: string; meaning?: string; label: string }) {
   const [open, setOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [body, setBody] = useState<Element | null>(null);
+  const toggle = (icon: HTMLElement) => {
+    setBody(icon.closest('.tab-body'));
+    setPinned(!pinned);
+    setOpen(!pinned);
+  };
   return (
-    <Tooltip.Root open={open} onOpenChange={setOpen}>
+    <Tooltip.Root open={open} onOpenChange={(o) => !pinned && setOpen(o)}>
       <Tooltip.Trigger asChild>
         <button
           type="button"
           className="info"
           aria-label={`About ${label}`}
-          onClick={() => setOpen(true)}
+          aria-expanded={open}
+          onClick={(e) => toggle(e.currentTarget)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            toggle(e.currentTarget);
+          }}
         >
           <Info size={14} aria-hidden />
         </button>
       </Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content className="tip" side="top" sideOffset={6} collisionPadding={8}>
+        <Tooltip.Content
+          className="tip"
+          side="top"
+          sideOffset={6}
+          collisionPadding={8}
+          collisionBoundary={body ?? undefined}
+          onEscapeKeyDown={() => {
+            setPinned(false);
+            setOpen(false);
+          }}
+        >
           {th && (
             <span lang="th" className="tip-th">
               {th}
@@ -114,9 +141,10 @@ export function Skeleton({ lines = 4, label }: { lines?: number; label: string }
   );
 }
 
+/** A busy line. The panel announces its text once, so the spinner itself is silent. */
 export function Spinner({ label, className }: { label: string; className?: string }) {
   return (
-    <span className={`spinner-text ${className ?? ''}`} role="status">
+    <span className={`spinner-text ${className ?? ''}`}>
       <LoaderCircle size={14} className="spin" aria-hidden />
       {label}
     </span>

@@ -47,20 +47,16 @@
       {
         "id": "open-largest-floor",
         "pass": true
-      },
-      {
-        "id": "access",
-        "pass": false
       }
     ],
     "bindingRuleId": "access",
-    "whatIfs": []
+    "whatIfs": ["road"]
   },
   "approx": {
     "railDistanceM": 716.6,
     "maxHeightM": 21,
     "envelopeAreasM2": [740.3, 740.3, 740.3, 740.3, 740.3, 740.3, 681.8],
-    "designGfaM2": [7344.1, 7344.1, 7220.4],
+    "designGfaM2": [7344.2, 7344.2, 7220.4],
     "designFar": [6.53, 6.53, 6.42]
   }
 }

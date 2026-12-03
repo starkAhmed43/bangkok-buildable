@@ -1,5 +1,6 @@
 import { RETAIL_PARKING_READING } from '../rules/parking';
 import { QUOTES, type Quote } from '../rules/quotes';
+import { WIDTH_SOURCE } from '../rules/widthSource';
 import {
   ACCESS,
   CLEARANCE_M,
@@ -53,7 +54,6 @@ export interface RowCtx {
 }
 
 const m = (v: number, digits = 1): string => num(v, digits);
-const SRC = { osm: 'OSM tag', lanes: 'from lanes', class: 'class estimate', user: 'set by user' };
 
 function row(
   id: string,
@@ -103,7 +103,7 @@ function parkingValue(type: BuildingType): string {
     case 'retail':
       return `1 stall per 60 m² from 300 m² (ข้อ 84(18)). ${RETAIL_PARKING_READING} ${large}`;
     case 'mixed':
-      return `Each use is counted and rounded up (ข้อ 85). Homes: 1 per unit of 60 m² net or more. Shops: 1 per 60 m². ${RETAIL_PARKING_READING} ${large}`;
+      return `Each use is counted and rounded up (ข้อ 85). Residential units: 1 per unit of 60 m² net or more. Shops: 1 per 60 m². ${RETAIL_PARKING_READING} ${large}`;
     case 'detached':
       return 'No stall count for a detached house in the bylaw. The design assumes 2 carport stalls.';
     default:
@@ -157,14 +157,14 @@ export function buildRows(c: RowCtx): RuleRow[] {
       ? row(
           'open-mr55',
           QUOTES.openMr55,
-          `${OPEN_SPACE_LARGEST_FLOOR_PCT.value}% of the largest floor (${m(c.largestFloorM2, 0)} m²) = ${m(0.3 * c.largestFloorM2, 0)} m²`,
+          `${OPEN_SPACE_LARGEST_FLOOR_PCT.value}% of the largest floor (${m(c.largestFloorM2, 0)} m²) = ${m((OPEN_SPACE_LARGEST_FLOOR_PCT.value / 100) * c.largestFloorM2, 0)} m²`,
           true,
           is('open-mr55'),
         )
       : row(
           'open-mr55',
           QUOTES.openMr55,
-          'Not a home: 10% of the largest floor. The 10% plot rule always meets it.',
+          'Not a residential building: 10% of the largest floor. Our reading: the 10% plot rule always meets it.',
           false,
           false,
         ),
@@ -175,7 +175,7 @@ export function buildRows(c: RowCtx): RuleRow[] {
     if (!f) return;
     const d = roadSetbackM(f.widthM, covered);
     const title = `${setbackQuote(f, covered).title}, edge ${i + 1}${f.name ? ` (${f.name})` : ''}`;
-    const road = `Road ${m(f.widthM)} m (${SRC[f.widthSrc]}).`;
+    const road = `Road ${m(f.widthM)} m (${WIDTH_SOURCE[f.widthSrc]}).`;
     const q = setbackQuote(f, covered);
     const none = q === QUOTES.setbackLow;
     rows.push(
@@ -235,7 +235,7 @@ export function buildRows(c: RowCtx): RuleRow[] {
       highRise
         ? 'Replaced by the 6 m clearance.'
         : side
-          ? `${sideM} m from the plot line on every floor, for a building of this height. Every wall counts as having openings.`
+          ? `${sideM} m from the plot line on every floor, for a building of this height. We assume every wall has openings.`
           : 'Every edge is a road frontage.',
       !highRise && side,
       is('side') && !highRise && side,
@@ -253,7 +253,7 @@ export function buildRows(c: RowCtx): RuleRow[] {
       'clearance',
       QUOTES.clearance,
       highRise
-        ? `${CLEARANCE_M.value} m from every plot line and road, from the ground up.`
+        ? `${CLEARANCE_M.value} m from every plot line and road, above and below ground.`
         : c.bigNeeded
           ? c.access && c.access.frontM >= ACCESS.frontageM - 1e-6
             ? 'Access passes, but a building under 23 m holds more floor area here.'
@@ -266,7 +266,7 @@ export function buildRows(c: RowCtx): RuleRow[] {
       'access',
       QUOTES.access,
       c.access
-        ? `Needs ${ACCESS.frontageM} m of frontage on a road of ${c.access.roadM} m or more. Plot has ${m(c.access.frontM)} m on a road of ${m(c.access.widthM)} m.${c.accessCapM2 === null ? '' : ` A building over ${num(ACCESS.bigAreaM2)} m² needs a road of ${ACCESS.bigRoadM} m or more, so the high-rise stops at ${num(c.accessCapM2)} m².`}`
+        ? `Needs ${ACCESS.frontageM} m of frontage on a road of ${c.access.roadM} m or more. ${c.access.frontM > 0 ? `Plot has ${m(c.access.frontM)} m of frontage on a road of ${m(c.access.widthM)} m.` : 'Plot has no road frontage.'}${c.accessCapM2 === null ? '' : ` A building over ${num(ACCESS.bigAreaM2)} m² needs a road of ${ACCESS.bigRoadM} m or more, so the high-rise stops at ${num(c.accessCapM2)} m².`}`
         : 'Only for a building of 23 m or more, or 10,000 m² or more.',
       c.access !== null,
       is('cap'),
@@ -283,8 +283,8 @@ export function buildRows(c: RowCtx): RuleRow[] {
   const { cond, maxWidthM, railDistanceM } = c.use;
   const rail =
     railDistanceM === null
-      ? 'No rail platform distance.'
-      : `Rail platform ${m(railDistanceM, 0)} m away (limit ${RAIL_M} m).`;
+      ? 'The distance to a rail platform is not known.'
+      : `The nearest rail platform is ${m(railDistanceM, 0)} m away. The limit is ${RAIL_M} m.`;
   rows.push(
     cond
       ? row(

@@ -6,7 +6,7 @@ import type { Design, DesignParam, EngineResult, WhatIf } from '../types';
 import BindingCard from './BindingCard';
 import BonusPanel from './BonusPanel';
 import CheckList from './CheckList';
-import { num } from './format';
+import { count, num } from './format';
 import { Badge, Qty, Section } from './parts';
 import { BRAND, USE_KINDS, USE_STYLE } from './tokens';
 import { useDebounced } from './useDebounced';
@@ -46,7 +46,11 @@ function SliderRow({ p, onChange }: { p: DesignParam; onChange: (v: number) => v
         <Slider.Track className="slider-track">
           <Slider.Range className="slider-range" />
         </Slider.Track>
-        <Slider.Thumb className="slider-thumb" aria-label={p.label} />
+        <Slider.Thumb
+          className="slider-thumb"
+          aria-label={p.label}
+          aria-valuetext={`${num(value, 2)}${p.unit ? ` ${p.unit}` : ''}`}
+        />
       </Slider.Root>
     </div>
   );
@@ -68,7 +72,7 @@ function Floors({
   onPick: (floor: number | null) => void;
 }) {
   const below = basements(design);
-  const label = `Floors (${design.floors.length - below} above ground${below > 0 ? `, ${below} basement` : ''})`;
+  const label = `Floors (${design.floors.length - below} above ground${below > 0 ? `, ${count(below, 'basement')}` : ''})`;
   return (
     <Collapsible.Root className="collapse">
       <Collapsible.Trigger className="collapse-trigger">
@@ -119,20 +123,15 @@ function Card({
           GFA <Qty value={m.gfaM2} unit="m²" />
         </span>
         <span>
-          <Qty value={m.floors} unit="floors" />, <Qty value={m.heightM} unit="m" digits={1} />
+          {count(m.floors, 'floor')}, <Qty value={m.heightM} unit="m" digits={1} />
         </span>
-        {m.units !== null && (
-          <span>
-            <Qty value={m.units} unit="units" />
-          </span>
-        )}
+        {m.units !== null && <span>{count(m.units, 'unit')}</span>}
         <span>
           FAR <Qty value={m.far} digits={2} />
           <span className="unit"> of {num(farLimit, 2)}</span>
         </span>
         <span>
-          Parking {m.parkingProvided}
-          <span className="unit"> of {m.parkingRequired}</span>
+          Parking: {num(m.parkingProvided)} provided, {num(m.parkingRequired)} needed
         </span>
       </span>
     </button>

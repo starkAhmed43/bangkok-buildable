@@ -1,5 +1,5 @@
 import type { XY } from '../types';
-import { intersect, outsideArea, ringsArea } from './clip';
+import { intersect, isWithin, ringsArea } from './clip';
 import type { Edge } from './envelope';
 import { centroid, pointInRing, scaleAbout, signedArea } from './geo';
 
@@ -17,7 +17,13 @@ export interface Box {
 
 /** Area kept below a target, so that rounding to a millimetre never pushes a check over its limit. */
 export const SAFETY_M2 = 0.25;
-const INSIDE_M2 = 0.05;
+/**
+ * Design rectangles reach this far past the envelope box, so their edges never lie on an
+ * envelope edge. Clipper2 can fail when two edges nearly coincide. The clip trims the excess.
+ */
+export const PAD_M = 0.5;
+/** Envelope edges are rounded to 1 mm, so a row that fits by this much still fits. */
+const FIT_TOL_M = 0.003;
 
 export const at = (f: Frame, s: number, t: number): XY => [
   s * f.u[0] + t * f.n[0],
@@ -97,12 +103,12 @@ export function lShape(f: Frame, b: Box, depth: number, lenS: number, lenT: numb
   const l1 = Math.max(lenS, depth + 0.5);
   const l2 = Math.max(lenT, depth + 0.5);
   return [
-    at(f, b.s0, b.t0),
-    at(f, b.s0 + l1, b.t0),
-    at(f, b.s0 + l1, b.t0 + depth),
+    at(f, b.s0 - PAD_M, b.t0 - PAD_M),
+    at(f, b.s0 + l1 + PAD_M, b.t0 - PAD_M),
+    at(f, b.s0 + l1 + PAD_M, b.t0 + depth),
     at(f, b.s0 + depth, b.t0 + depth),
-    at(f, b.s0 + depth, b.t0 + l2),
-    at(f, b.s0, b.t0 + l2),
+    at(f, b.s0 + depth, b.t0 + l2 + PAD_M),
+    at(f, b.s0 - PAD_M, b.t0 + l2 + PAD_M),
   ];
 }
 
@@ -121,8 +127,7 @@ export function courtyardOf(f: Frame, c: XY, footprintM2: number, ratio: number)
   return [o, hole.reverse()];
 }
 
-export const contained = (rings: XY[][], within: XY[][]): boolean =>
-  outsideArea(rings, within) < INSIDE_M2;
+export const contained = (rings: XY[][], within: XY[][]): boolean => isWithin(rings, within);
 
 /**
  * Smallest distance behind the rear edge of rectangle `r` (an `rect` in frame `f`) to the plot
@@ -145,6 +150,20 @@ export function rearGap(f: Frame, plot: XY[], r: XY[]): number {
       if (t >= rt - 1e-6) gap = Math.min(gap, t - rt);
     });
   return gap;
+}
+
+/** A rectangle of the frame with the edges on the box (road side and ends) moved out by `PAD_M`. */
+export function padToBox(f: Frame, b: Box, r: XY[]): XY[] {
+  const st = r.map((p) => toST(f, p));
+  const [s0, s1] = [Math.min(...st.map((p) => p[0])), Math.max(...st.map((p) => p[0]))];
+  const [t0, t1] = [Math.min(...st.map((p) => p[1])), Math.max(...st.map((p) => p[1]))];
+  return rect(
+    f,
+    s0 - (s0 <= b.s0 + 1e-6 ? PAD_M : 0),
+    s1 + (s1 >= b.s1 - 1e-6 ? PAD_M : 0),
+    t0 - (t0 <= b.t0 + 1e-6 ? PAD_M : 0),
+    t1,
+  );
 }
 
 export interface RowLayout {
@@ -182,13 +201,13 @@ export function layoutRows(
   const end = o.fromEnd ? b.s0 : b.s1;
   let s = o.fromEnd ? b.s1 : b.s0;
   let first = o.firstW;
-  while (dir * (end - s) >= o.w - 1e-6) {
+  while (dir * (end - s) >= o.w - FIT_TOL_M) {
     const extra = first ? first - o.w : 0;
     const room = dir * (end - s) - extra;
     let n = Math.min(
       o.maxUnits,
       Math.floor((o.maxLenM - extra) / o.w + 1e-9),
-      Math.floor(room / o.w + 1e-9),
+      Math.floor((room + FIT_TOL_M) / o.w),
     );
     while (n > 0) {
       const len = n * o.w + extra;
@@ -222,6 +241,7 @@ function wingFrames(ring: XY[]): Frame[] {
     )
     .flatMap(({ a, b }): Frame[] => {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 1e-6) return [];
       const u: XY = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
       // A direction and its turn by 90 degrees give the same rectangles.
       const deg = Math.round((Math.atan2(u[1], u[0]) * 180) / Math.PI + 360) % 90;
@@ -234,8 +254,8 @@ function wingFrames(ring: XY[]): Frame[] {
 
 /**
  * Rectangle of the core, near the floor centre. It tries the plan frame first, then a frame along
- * each wing. In each frame it tries the centre, points toward the corners, then a grid of points
- * inside the floor. Null if none fits.
+ * each wing. In each frame it tries the centre, points toward the corners, a grid of points inside
+ * the floor, then points in from each edge. Null if none fits.
  */
 export function coreRect(f: Frame, rings: XY[][], sharePct: number): XY[] | null {
   const big = outer(rings);
@@ -258,11 +278,22 @@ export function coreRect(f: Frame, rings: XY[][], sharePct: number): XY[] | null
     );
     return cells.filter((p) => pointInRing(p, big));
   };
+  // Points 2 m and 4 m in from the middle of each edge. They reach a narrow wing that the grid misses.
+  const inward = big.flatMap((a, i): XY[] => {
+    const b = big[(i + 1) % big.length];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1) return [];
+    const n: XY = [(a[1] - b[1]) / len, (b[0] - a[0]) / len];
+    const mid: XY = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    return [2, 4]
+      .map((h): XY => [mid[0] + n[0] * h, mid[1] + n[1] * h])
+      .filter((p) => pointInRing(p, big));
+  });
   for (const frame of [f, ...wingFrames(big)]) {
-    for (const p of [c, ...toward, ...grid(frame)]) {
+    for (const p of [c, ...toward, ...grid(frame), ...inward]) {
       for (const ratio of [1.3, 1 / 1.3, 2.5, 0.4, 5, 0.2]) {
         const r = rectOfArea(frame, p, a, ratio);
-        if (contained([r], rings)) return r;
+        if (r.flat().every(Number.isFinite) && contained([r], rings)) return r;
       }
     }
   }

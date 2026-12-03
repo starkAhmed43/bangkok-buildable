@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { EngineResult, RulePlane } from '../types';
 import { BRAND, PLANE_KINDS, PLANE_STYLE } from '../ui/tokens';
-import { shapesOf, solid } from './shape';
+import { meshable, shapesOf, solid } from './shape';
 import { threeLayer } from './threeLayer';
 
 export type PlaneKind = RulePlane['kind'];
@@ -90,7 +90,7 @@ export function showEnvelope(
     }
   }
   for (const { kind, polygon } of result?.planes ?? []) {
-    if (!kinds.has(kind) || polygon.length < 3) continue;
+    if (!kinds.has(kind) || !meshable(polygon)) continue;
     const mesh = new THREE.Mesh(planeGeometry(polygon), PLANE_FILL[kind]);
     mesh.add(
       new THREE.LineLoop(

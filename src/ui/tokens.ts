@@ -45,7 +45,8 @@ export function applyTokens(root: HTMLElement = document.documentElement) {
   for (const [k, v] of Object.entries(USE_STYLE)) set(`use-${k}`, v.color);
   for (const [k, v] of Object.entries(PLANE_STYLE)) set(`plane-${k}`, v.color);
   set('panel-w', `${PANEL_W}px`);
-  set('sheet-peek', `${SHEET.peek * 100}dvh`);
+  // On a short screen the peek height has room for the Draw button and one sample.
+  set('sheet-peek', `max(${SHEET.peek * 100}dvh, 18rem)`);
   set('sheet-middle', `${SHEET.middle * 100}dvh`);
   set('sheet-full', `${SHEET.full * 100}dvh`);
 }

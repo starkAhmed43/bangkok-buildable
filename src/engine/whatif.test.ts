@@ -36,7 +36,7 @@ const design = (over: Partial<Design> & { usable?: number } = {}): Design => ({
   params: [],
   floors: [floor(0, over.usable ?? 1000)],
   metrics: {
-    gfaM2: 1000,
+    gfaM2: over.usable ?? 1000,
     far: 1,
     heightM: 10,
     floors: 3,

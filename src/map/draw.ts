@@ -20,7 +20,11 @@ const EDIT = {
 export function createDraw(map: maplibregl.Map, onPlot: (ring: LngLat[] | null) => void): PlotDraw {
   const draw = new TerraDraw({
     adapter: new TerraDrawMapLibreGLAdapter({ map }),
-    modes: [new TerraDrawPolygonMode(), new TerraDrawSelectMode({ flags: { polygon: EDIT } })],
+    // A corner within 40 px of the last one closes the polygon by default, which blocks round plots.
+    modes: [
+      new TerraDrawPolygonMode({ pointerDistance: 8 }),
+      new TerraDrawSelectMode({ flags: { polygon: EDIT } }),
+    ],
   });
   draw.start();
 

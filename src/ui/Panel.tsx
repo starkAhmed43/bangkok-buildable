@@ -1,10 +1,11 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { Box, Building2, MapPin, Scale } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Box, Building2, MapPin, Scale, TriangleAlert } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { EngineResult } from '../types';
 import type { DesignsProps } from './DesignsTab';
 import EnvelopeTab, { type EnvelopeProps } from './EnvelopeTab';
+import { count, num } from './format';
 import { ErrorBlock, Placeholder, Skeleton, Spinner } from './parts';
 import RulesTab from './RulesTab';
 import SiteTab, { type SiteProps } from './SiteTab';
@@ -21,7 +22,7 @@ const TABS = [
 const DRAG_PX = 24;
 
 export interface PanelProps {
-  site: SiteProps;
+  site: Omit<SiteProps, 'focusResult'>;
   envelope: Omit<EnvelopeProps, 'result'>;
   designs: Omit<DesignsProps, 'result'>;
   result: EngineResult | null;
@@ -36,6 +37,19 @@ export interface PanelProps {
 
 const HEIGHTS = ['peek', 'middle', 'full'] as const;
 export type SheetHeight = (typeof HEIGHTS)[number];
+const HEIGHT_NAME: Record<SheetHeight, string> = { peek: 'low', middle: 'half', full: 'full' };
+
+/** One short line for a screen reader: the envelope and the best passing design. */
+function summaryOf(result: EngineResult): string {
+  if (result.envelope.length === 0) return 'No building space on this plot.';
+  const best = result.designs
+    .filter((d) => d.pass)
+    .sort((a, b) => b.metrics.gfaM2 - a.metrics.gfaM2)[0];
+  const env = `Envelope: ${count(result.maxFloors, 'floor')}, ${num(result.maxHeightM, 1)} m.`;
+  return best
+    ? `${env} Best passing design: ${best.name}, ${num(best.metrics.gfaM2)} m².`
+    : `${env} No design passes all checks.`;
+}
 
 /** The phone sheet. Drag the handle up or down, or tap it, to change the height. */
 function Sheet({
@@ -57,8 +71,7 @@ function Sheet({
       <button
         type="button"
         className="sheet-handle"
-        aria-label={height === 'full' ? 'Show more map' : 'Show more panel'}
-        aria-expanded={height !== 'peek'}
+        aria-label={`Panel height: ${HEIGHT_NAME[height]}. Change to ${HEIGHT_NAME[HEIGHTS[(HEIGHTS.indexOf(height) + 1) % HEIGHTS.length]]}.`}
         onPointerDown={(e) => {
           start.current = e.clientY;
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -92,7 +105,27 @@ export default function Panel({
 }: PanelProps) {
   const waiting = busy && !result;
   const updating = busy && result !== null;
+  const [tab, setTab] = useState('site');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusResult = useCallback(() => heading.current?.focus(), []);
+  const siteProps = {
+    ...site,
+    focusResult,
+    onSample: (sample: Parameters<typeof site.onSample>[0]) => {
+      site.onSample(sample);
+      focusResult();
+    },
+  };
+  const designProps = {
+    ...designs,
+    onApply: (w: Parameters<typeof designs.onApply>[0]) => {
+      designs.onApply(w);
+      focusResult();
+    },
+  };
   const { plot } = site;
+  const preview = site.zone !== null && site.zone.zone !== 'ย.10';
+  const live = status ?? (result ? summaryOf(result) : '');
   const noResult = (text: string) => (
     <Placeholder
       waiting={waiting}
@@ -115,11 +148,17 @@ export default function Panel({
         <header className="panel-head">
           <div>
             <h1>Bangkok Buildable</h1>
-            <p>What you may build on a plot in Bangkok zone ย.10.</p>
+            <p>What you may build on a plot in Bangkok zone&nbsp;ย.10.</p>
           </div>
         </header>
+        <h2 ref={heading} tabIndex={-1} className="sr-only">
+          Plot results
+        </h2>
+        <div role="status" className="sr-only">
+          {live}
+        </div>
         {error && <ErrorBlock message={error} onRetry={onRetry} />}
-        <Tabs.Root defaultValue="site" className="tabs-root" ref={tabsRoot}>
+        <Tabs.Root value={tab} onValueChange={setTab} className="tabs-root" ref={tabsRoot}>
           <Tabs.List className="tabs" aria-label="Panel sections">
             {TABS.map(({ id, label, Icon }) => (
               <Tabs.Trigger key={id} value={id} className="tab">
@@ -128,9 +167,14 @@ export default function Panel({
               </Tabs.Trigger>
             ))}
           </Tabs.List>
+          {preview && (
+            <p className="callout warn preview">
+              <TriangleAlert size={16} aria-hidden /> Preview only. Only zone ย.10 is checked.
+            </p>
+          )}
           {status && <Spinner label={status} className="status-chip" />}
           <Tabs.Content value="site" className="tab-body" data-updating={updating}>
-            <SiteTab {...site} />
+            <SiteTab {...siteProps} />
           </Tabs.Content>
           <Tabs.Content value="rules" className="tab-body" data-updating={updating}>
             {result ? (
@@ -139,7 +183,14 @@ export default function Panel({
               noResult('Draw a plot to see the rules that apply to it.')
             )}
           </Tabs.Content>
-          <Tabs.Content value="envelope" className="tab-body" data-updating={updating}>
+          {/* The envelope tab stays mounted, so Play a day keeps running on other tabs. */}
+          <Tabs.Content
+            value="envelope"
+            forceMount
+            hidden={tab !== 'envelope'}
+            className="tab-body"
+            data-updating={updating}
+          >
             {result ? (
               <EnvelopeTab result={result} {...envelope} />
             ) : (
@@ -149,7 +200,7 @@ export default function Panel({
           <Tabs.Content value="designs" className="tab-body" data-updating={updating}>
             {result ? (
               <Suspense fallback={<Skeleton label="Loading designs…" />}>
-                <DesignsTab result={result} {...designs} />
+                <DesignsTab result={result} {...designProps} />
               </Suspense>
             ) : (
               noResult('Draw a plot to see concept designs and their checks.')

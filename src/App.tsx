@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getBuildings, loadAround, onBuildings } from './data/cells';
+import { getBuildings, loadAround, MAP_DATA_FAILED, onBuildings } from './data/cells';
 import type { Platform } from './data/rail';
 import type { SamplePlot } from './data/samples';
 import { runEngine } from './engine/client';
@@ -25,9 +25,18 @@ interface Site {
   platform: Platform | null;
   railNote?: string;
   noRoadData: boolean;
+  roadsFailed: boolean;
 }
 
 const SHADOW_RADIUS_M = 400;
+/** Technical text from a failed fetch or a page that is not JSON. */
+const TECHNICAL =
+  /dynamically imported|Failed to fetch|NetworkError|Load failed|JSON|Unexpected token/i;
+/** A message the user can read. The code behind a failed load stays out of sight. */
+const plainError = (e: unknown) => {
+  const text = String((e as Error)?.message ?? e);
+  return TECHNICAL.test(text) ? MAP_DATA_FAILED : text;
+};
 const TEST = new URLSearchParams(location.search).has('test');
 
 export default function App() {
@@ -56,11 +65,15 @@ export default function App() {
   const bearing = useRef<number | null>(null);
   const [sunDate, setSunDate] = useState(() => bangkokAt(new Date(), 15));
   const [tooMany, setTooMany] = useState<number>();
+  const [mapReady, setMapReady] = useState(false);
+  const [drawing, setDrawing] = useState(false);
+  const queued = useRef<SamplePlot | null>(null);
   // Every plot comes through here: drawn, edited, sample or test hook. Too many corners stop the engine.
   const changePlot = useCallback((ring: LngLat[] | null) => {
     const simple = ring && simplifyPlot(ring);
     const over = simple && simple.length > MAX_VERTICES;
     setTooMany(over ? simple.length : undefined);
+    if (ring) setDrawing(false);
     setPlot(over ? null : simple);
     setDesignParams({});
   }, []);
@@ -93,13 +106,21 @@ export default function App() {
       })
       .catch((e) => {
         if (!current) return;
-        setError(String(e?.message ?? e));
+        setError(plainError(e));
         setLoading(false);
       });
     return () => {
       current = false;
     };
   }, [plot, attempt]);
+
+  // A failed load tries again when the connection comes back.
+  useEffect(() => {
+    if (error !== MAP_DATA_FAILED) return;
+    const retry = () => setAttempt((n) => n + 1);
+    window.addEventListener('online', retry, { once: true });
+    return () => window.removeEventListener('online', retry);
+  }, [error]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt reruns the engine after an error
   useEffect(() => {
@@ -128,7 +149,7 @@ export default function App() {
       })
       .catch((e) => {
         if (!current) return;
-        setError(String(e?.message ?? e));
+        setError(plainError(e));
         setComputing(false);
       });
     return () => {
@@ -205,7 +226,7 @@ export default function App() {
     }
   }, [plot]);
 
-  const loadSample = (sample: SamplePlot) => {
+  const showSample = (sample: SamplePlot) => {
     changeType(sample.buildingType);
     edits.current = null;
     tilted.current = false;
@@ -213,6 +234,18 @@ export default function App() {
     handle.current?.frame(sample.plot, null);
     handle.current?.setPlot(sample.plot);
   };
+  // A sample tapped before the map is ready waits, with its building type, and opens then.
+  const loadSample = (sample: SamplePlot) => {
+    if (mapReady) showSample(sample);
+    else queued.current = sample;
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the map becoming ready triggers it
+  useEffect(() => {
+    if (mapReady && queued.current) {
+      showSample(queued.current);
+      queued.current = null;
+    }
+  }, [mapReady]);
 
   const applyWhatIf = ({ apply }: WhatIf) => {
     if (apply.frontages && plot && site) {
@@ -256,8 +289,8 @@ export default function App() {
   }, [construction]);
 
   return (
-    <div className="app">
-      <MapView onPlot={changePlot} handle={handle} />
+    <main className="app">
+      <MapView onPlot={changePlot} handle={handle} onReady={() => setMapReady(true)} />
       <Panel
         result={result}
         busy={loading || computing}
@@ -280,6 +313,11 @@ export default function App() {
           zone: site?.zone ?? null,
           warning: site?.warning,
           noRoadData: site?.noRoadData ?? false,
+          roadsFailed: site?.roadsFailed ?? false,
+          railNote: site?.railNote,
+          onRetry: () => setAttempt((n) => n + 1),
+          mapReady,
+          drawing,
           frontages: site?.frontages ?? [],
           onFrontages: (frontages) => {
             if (plot && site) edits.current = deriveEdits(plot, site.detected, frontages);
@@ -296,8 +334,14 @@ export default function App() {
           construction,
           onConstruction: setConstruction,
           result,
-          onDraw: () => handle.current?.start(),
-          onClear: () => handle.current?.clear(),
+          onDraw: () => {
+            setDrawing(true);
+            handle.current?.start();
+          },
+          onClear: () => {
+            setDrawing(false);
+            handle.current?.clear();
+          },
           onSample: loadSample,
         }}
         envelope={{
@@ -331,6 +375,6 @@ export default function App() {
           onPick: setPicked,
         }}
       />
-    </div>
+    </main>
   );
 }

@@ -8,22 +8,23 @@ export interface Quote {
 }
 
 /**
- * Thai text is copied from the research notes. Some notes converted Thai digits to Arabic
- * digits, and the quotes keep them. English is our own translation.
+ * Thai text is copied from the research notes, with Thai digits written as Arabic digits. A quote
+ * that is only part of a clause starts or ends with "…". English is our own translation. A reading
+ * that the quote does not state begins "Our reading:".
  */
 export const QUOTES = {
   far: {
     title: 'Floor area ratio',
     titleTh: 'อัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดิน',
     clause: 'Plan ข้อ 17(1)',
-    th: '(๑) มีอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดินไม่เกิน ๘ : ๑',
+    th: '(1) มีอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดินไม่เกิน 8 : 1',
     en: 'Total floor area to plot area is at most 8 : 1.',
   },
   osr: {
     title: 'Open space ratio',
     titleTh: 'อัตราส่วนของที่ว่างต่อพื้นที่อาคารรวม',
     clause: 'Plan ข้อ 17(2)',
-    th: '(๒) มีอัตราส่วนของที่ว่างต่อพื้นที่อาคารรวมไม่น้อยกว่าร้อยละสี่',
+    th: '(2) มีอัตราส่วนของที่ว่างต่อพื้นที่อาคารรวมไม่น้อยกว่าร้อยละสี่',
     en: 'Open space is at least 4% of total floor area.',
   },
   pervious: {
@@ -52,21 +53,21 @@ export const QUOTES = {
     titleTh: 'ที่ว่าง ร้อยละของพื้นที่ดิน (ข้อบัญญัติ)',
     clause: 'BMA bylaw 2544 ข้อ 52(1)',
     th: 'อาคารอยู่อาศัย ต้องมีที่ว่างไม่น้อยกว่า 30 ใน 100 ส่วนของพื้นที่ดิน',
-    en: 'A residential building needs open space of at least 30 parts in 100 of the land area.',
+    en: 'A residential building needs open space of at least 30 parts in 100 of the plot area.',
   },
   openBylawOther: {
     title: 'Open space, share of plot (bylaw)',
     titleTh: 'ที่ว่าง ร้อยละของพื้นที่ดิน (ข้อบัญญัติ)',
     clause: 'BMA bylaw 2544 ข้อ 52(2)',
     th: 'ห้องแถว ตึกแถว อาคารพาณิชย์ โรงงาน อาคารสาธารณะและอาคารอื่น ซึ่งไม่ได้ใช้เป็นที่อยู่อาศัย ต้องมีที่ว่างไม่น้อยกว่า 10 ใน 100 ส่วนของพื้นที่ดิน แต่ถ้าอาคารนั้นใช้เป็นที่อยู่อาศัยด้วยต้องมีที่ว่างตาม (1)',
-    en: 'A non-residential building needs open space of at least 10 parts in 100 of the land area. If it also holds housing, rule (1) applies.',
+    en: 'A non-residential building needs open space of at least 10 parts in 100 of the plot area. If it also holds housing, rule (1) applies.',
   },
   openMr55: {
     title: 'Open space, share of largest floor (MR 55)',
     titleTh: 'ที่ว่าง ร้อยละของพื้นที่ชั้นที่มากที่สุด',
     clause: 'MR 55 ข้อ 33',
     th: 'อาคารอยู่อาศัย และอาคารอยู่อาศัยรวม ต้องมีที่ว่างไม่น้อยกว่า 30 ใน 100 ส่วนของพื้นที่ชั้นใดชั้นหนึ่งที่มากที่สุดของอาคาร … ไม่น้อยกว่า 10 ใน 100 ส่วน ของพื้นที่ชั้นใดชั้นหนึ่งที่มากที่สุด',
-    en: 'A home or a multi-unit residential building needs open space of at least 30 parts in 100 of its largest floor. Another building needs 10 parts in 100. The 10% plot rule always meets that.',
+    en: 'A residential building, or a residential building with many units, needs open space of at least 30 parts in 100 of its largest floor. Another building needs 10 parts in 100. Our reading: the 10% plot rule always meets that.',
   },
   parking: {
     title: 'Parking',
@@ -107,8 +108,8 @@ export const QUOTES = {
     title: 'Road setback, low building',
     titleTh: 'ระยะร่นจากถนนสาธารณะ อาคารไม่สูง',
     clause: 'MR 55 ข้อ 41 para 2',
-    th: 'อาคารที่สูงเกินสองชั้นหรือเกิน 8 เมตร ห้องแถว ตึกแถว บ้านแถว อาคารพาณิชย์ โรงงาน อาคารสาธารณะ ป้ายหรือสิ่งที่สร้างขึ้นสำหรับติดหรือตั้งป้าย หรือคลังสินค้า ที่ก่อสร้างหรือดัดแปลงใกล้ถนนสาธารณะ',
-    en: 'The strip rules cover a building above 2 floors or 8 m, and the listed types. A lower building on a road of 6 m or more has no setback in this clause.',
+    th: '… อาคารที่สูงเกินสองชั้นหรือเกิน 8 เมตร ห้องแถว ตึกแถว บ้านแถว อาคารพาณิชย์ โรงงาน อาคารสาธารณะ ป้ายหรือสิ่งที่สร้างขึ้นสำหรับติดหรือตั้งป้าย หรือคลังสินค้า ที่ก่อสร้างหรือดัดแปลงใกล้ถนนสาธารณะ …',
+    en: 'The strip rules cover a building above 2 floors or 8 m, and the listed types. Our reading: a lower building on a road of 6 m or more has no setback in this clause.',
   },
   height: {
     title: 'Height plane',
@@ -135,8 +136,8 @@ export const QUOTES = {
     title: 'Side and rear distance, below 23 m',
     titleTh: 'ระยะห่างจากเขตที่ดินด้านข้างและด้านหลัง',
     clause: 'MR 55 ข้อ 50',
-    th: '(1) อาคารที่มีความสูงไม่เกิน 9 เมตร ผนังหรือระเบียงต้องอยู่ห่างเขตที่ดินไม่น้อยกว่า 2 เมตร (2) อาคารที่มีความสูงเกิน 9 เมตร แต่ไม่ถึง 23 เมตร ผนังหรือระเบียงต้องอยู่ห่างเขตที่ดินไม่น้อยกว่า 3 เมตร',
-    en: 'A building up to 9 m high keeps its walls or balconies at least 2 m from the plot line. A building above 9 m and below 23 m keeps them at least 3 m away.',
+    th: '… (1) อาคารที่มีความสูงไม่เกิน 9 เมตร ผนังหรือระเบียงต้องอยู่ห่างเขตที่ดินไม่น้อยกว่า 2 เมตร (2) อาคารที่มีความสูงเกิน 9 เมตร แต่ไม่ถึง 23 เมตร ผนังหรือระเบียงต้องอยู่ห่างเขตที่ดินไม่น้อยกว่า 3 เมตร',
+    en: 'A building up to 9 m high keeps its walls or balconies at least 2 m from the plot line. A building above 9 m and below 23 m keeps them at least 3 m away. Our reading: the clause covers a wall with a window, door, vent or balcony. The lead-in is not quoted here.',
   },
   allRound: {
     title: 'Open space all round the building',
@@ -156,8 +157,8 @@ export const QUOTES = {
     title: 'Access frontage',
     titleTh: 'ที่ดินติดถนนสาธารณะสำหรับอาคารสูง',
     clause: 'MR 33 ข้อ 2',
-    th: 'ที่ดินที่ใช้เป็นที่ตั้งของอาคารสูงหรืออาคารขนาดใหญ่พิเศษที่มีพื้นที่อาคารรวมกันทุกชั้นไม่เกิน 30,000 ตารางเมตร ต้องมีด้านหนึ่งด้านใดของที่ดินนั้นยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 10.00 เมตร',
-    en: 'The plot of a high-rise or extra-large building of up to 30,000 m² needs one side at least 12.00 m long on a public road with a right-of-way of at least 10.00 m. Above 30,000 m², the road must be at least 18.00 m.',
+    th: 'ที่ดินที่ใช้เป็นที่ตั้งของอาคารสูงหรืออาคารขนาดใหญ่พิเศษที่มีพื้นที่อาคารรวมกันทุกชั้นไม่เกิน 30,000 ตารางเมตร ต้องมีด้านหนึ่งด้านใดของที่ดินนั้นยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 10.00 เมตร …',
+    en: 'The plot of a high-rise or extra-large building of up to 30,000 m² needs one side at least 12.00 m long on a public road with a right-of-way of at least 10.00 m. Our reading, from the notes and not in this quote: above 30,000 m², the road must be at least 18.00 m.',
   },
   farCap: {
     title: 'National FAR cap',
@@ -170,21 +171,21 @@ export const QUOTES = {
     title: 'Use condition, hotel',
     titleTh: 'เงื่อนไขการใช้ประโยชน์ โรงแรม',
     clause: 'Plan ข้อ 17 item 8',
-    th: 'เว้นแต่ที่ตั้งอยู่ริมถนนสาธารณะที่มีขนาดเขตทางไม่น้อยกว่า ๑๒ เมตร หรือตั้งอยู่ภายในระยะ ๕๐๐ เมตร จากบริเวณโดยรอบสถานีรถไฟฟ้าขนส่งมวลชน',
+    th: 'เว้นแต่ที่ตั้งอยู่ริมถนนสาธารณะที่มีขนาดเขตทางไม่น้อยกว่า 12 เมตร หรือตั้งอยู่ภายในระยะ 500 เมตร จากบริเวณโดยรอบสถานีรถไฟฟ้าขนส่งมวลชน',
     en: 'A hotel of more than 80 rooms is banned unless it is on a public road with a right-of-way of at least 12 m, or within 500 m of a mass-transit rail station.',
   },
   useRail: {
     title: 'Use condition, road or rail',
     titleTh: 'เงื่อนไขการใช้ประโยชน์ ถนนหรือสถานีรถไฟฟ้า',
     clause: 'Plan ข้อ 17 items 9 and 10',
-    th: 'หรือภายในระยะ ๕๐๐ เมตร จากสถานีรถไฟฟ้า',
-    en: 'Large commerce or office use is banned unless the plot is on a road of the stated width (12 m, or 16 m above 10,000 m² of commerce), or within 500 m of a rail station.',
+    th: '… หรือภายในระยะ 500 เมตร จากสถานีรถไฟฟ้า …',
+    en: 'The quote gives only the rail part: or within 500 m of a rail station. Our reading of the rest: large commerce or office use needs a road of 12 m, or 16 m above 10,000 m² of commerce.',
   },
   useNone: {
     title: 'Use condition',
     titleTh: 'เงื่อนไขการใช้ประโยชน์',
     clause: 'Plan ข้อ 17',
     th: 'ที่ดินประเภทนี้ ห้ามใช้ประโยชน์ที่ดินเพื่อกิจการตามที่กำหนด ดังต่อไปนี้',
-    en: 'This zone bans the uses listed below. The list has no condition for homes or for small commercial buildings.',
+    en: 'This zone bans the uses listed below. The list has no condition for residential buildings or for small commercial buildings.',
   },
 } satisfies Record<string, Quote>;

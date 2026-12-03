@@ -1,6 +1,6 @@
 import { Target } from 'lucide-react';
 import type { Check, DesignCheck } from '../types';
-import { num } from './format';
+import { num, unitText } from './format';
 import { firstMr, spellMr } from './mr';
 import { Badge, Margin } from './parts';
 
@@ -18,7 +18,9 @@ const failFloors = (c: Check | DesignCheck) => ('failFloors' in c ? c.failFloors
 function valueText(c: Check | DesignCheck) {
   if (c.shown) return c.shown;
   if (!Number.isFinite(c.limit)) return 'No limit applies';
-  const unit = c.unit && <span className="unit"> {c.unit}</span>;
+  const unit = c.unit && (
+    <span className="unit">{unitText(c.limit > 0 ? c.limit : c.value, c.unit)}</span>
+  );
   // A limit of 0 counts the rows that break the rule, so the count alone is clear.
   if (c.limit === 0)
     return (

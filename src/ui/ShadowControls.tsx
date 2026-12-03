@@ -106,6 +106,7 @@ export function ShadowControls({
               max={1439}
               step={5}
               value={min}
+              aria-valuetext={clock(min)}
               onChange={(e) => {
                 setPlaying(false);
                 onDate(fromParts(y, mo, day, Number(e.target.value)));

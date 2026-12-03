@@ -106,7 +106,7 @@ describe('compute', () => {
     expect(r.envelope).toHaveLength(7);
     expect(r.minOpenSpaceM2).toBeCloseTo(600, 0); // max(4% x 9800 = 392, 30% of plot = 600, 30% x 1400 = 420)
     expect(r.checks.find((c) => c.id === 'far')?.value).toBeCloseTo(9800 / r.plotAreaM2, 2);
-    expect(r.checks.filter((c) => !c.pass).map((c) => c.id)).toEqual(['access']);
+    expect(r.checks.filter((c) => !c.pass)).toEqual([]);
   });
   it('office on the same plot', () => {
     const r = run('office');

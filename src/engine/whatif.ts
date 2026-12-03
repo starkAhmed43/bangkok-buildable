@@ -14,10 +14,12 @@ import type {
   WhatIf,
 } from '../types';
 import { num } from '../ui/format';
-import { bestDesign, usableM2 } from './designs';
+import { bestDesign } from './designs';
 import type { Binding } from './rows';
 
 const fmt = (n: number) => num(n);
+/** A unit with the space before it. A percent sign has none. */
+const spaced = (unit: string) => (unit === '%' ? unit : unit ? ` ${unit}` : '');
 
 const LEAD: Record<Binding, string> = {
   far: 'The floor area ratio is the limit',
@@ -41,7 +43,7 @@ const HOUSE_CAP: Partial<Record<BuildingType, [string, number]>> = {
 const basements = (d: Design) => d.floors.filter((f) => f.z1 <= 0).length;
 const atBasementCap = (d: Design) => basements(d) >= MAX_BASEMENTS;
 const capSentence = (d: Design) =>
-  `The basement stops at ${MAX_BASEMENTS} floors (${d.metrics.parkingProvided} stalls). More floor area would need more stalls. Try podium parking or larger units.`;
+  `The basement stops at ${MAX_BASEMENTS} floors (${fmt(d.metrics.parkingProvided)} stalls). More floor area would need more stalls. Try podium parking or larger units.`;
 
 /** One plain sentence for a failing check. */
 function failSentence(c: DesignCheck, d: Design): string {
@@ -57,8 +59,8 @@ function failSentence(c: DesignCheck, d: Design): string {
   if (c.id === 'parking')
     return atBasementCap(d)
       ? capSentence(d)
-      : `The design has ${n(c.value)} parking stalls and needs ${n(c.limit)}.`;
-  const unit = c.unit ? ` ${c.unit}` : '';
+      : `The design has ${fmt(c.value)} parking stalls and needs ${fmt(c.limit)}.`;
+  const unit = spaced(c.unit);
   return `${c.label} is ${n(c.value)}${unit}; the limit is ${n(c.limit)}${unit}.`;
 }
 
@@ -97,18 +99,18 @@ export function bindingCard(
   // The design may stop short of what the envelope or FAR allows. Then its own tightest check limits it.
   if (tight && short) {
     const n1 = (v: number) => num(v, 1);
-    const show = (v: number) => `${n1(v)}${tight.unit ? ` ${tight.unit}` : ''}`;
+    const show = (v: number) => `${n1(v)}${spaced(tight.unit)}`;
     return {
       ruleId: tight.id,
       title: tight.label,
-      explanation: `${tight.label} limits the best design: it has ${show(tight.value)} against ${show(tight.limit)}.`,
+      explanation: `The tightest check is ${tight.label.toLowerCase()}. The best design has ${show(tight.value)} against a limit of ${show(tight.limit)}.`,
     };
   }
   const row = rows.find((r) => r.binding);
   return {
     ruleId: row?.id ?? binding,
     title: row?.title ?? binding,
-    explanation: `${LEAD[binding]}: the best design has ${gfa} m² of the ${fmt(tFarM2)} m² that FAR allows.`,
+    explanation: `${LEAD[binding]}. The best design has ${gfa} m² of the ${fmt(tFarM2)} m² that the FAR allows.`,
   };
 }
 
@@ -118,7 +120,7 @@ const WIDEST_ROAD_CHECKS = ['use-condition', 'access'];
 
 /**
  * Up to 3 changes to the input. A change stays if the best design passes with it and either it
- * fixes a failing result or it adds usable floor area. Each one runs `run` on the changed input.
+ * fixes a failing result or it adds floor area. Each one runs `run` on the changed input.
  */
 export function whatIfs(
   input: EngineInput,
@@ -164,7 +166,8 @@ export function whatIfs(
       const next = bestDesign(run({ ...input, ...t.apply }).designs);
       if (!next?.pass) return [];
       const passes = score(next) > score(best);
-      const gainM2 = Math.round(usableM2(next) - usableM2(best));
+      // The same figure the cards show, so the gain matches the result after Apply.
+      const gainM2 = Math.round(next.metrics.gfaM2 - best.metrics.gfaM2);
       return passes || gainM2 > 0 ? [{ ...t, gainM2, passes }] : [];
     })
     .sort((a, b) => Number(b.passes) - Number(a.passes) || b.gainM2 - a.gainM2)

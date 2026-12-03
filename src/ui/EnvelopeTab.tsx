@@ -59,6 +59,10 @@ export default function EnvelopeTab({ result, zone, kinds, onKinds, shadows }: E
       </Section>
       {result.envelope.length > 0 && (
         <Section title="Floors">
+          <p className="note">
+            Space the rules allow on each floor. The building may use up to{' '}
+            <Qty value={result.envelopeUsableM2} unit="m²" /> of it.
+          </p>
           <table className="floors">
             <thead>
               <tr>

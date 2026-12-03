@@ -15,7 +15,7 @@ export default function BindingCard({ result, onApply }: Props) {
       <p className="eyebrow">
         <Target size={14} aria-hidden /> Limiting rule
       </p>
-      <h3 id="binding-title">{binding.title}</h3>
+      <h2 id="binding-title">{binding.title}</h2>
       <p>{binding.explanation}</p>
       {whatIfs.length > 0 && (
         <>
@@ -32,7 +32,7 @@ export default function BindingCard({ result, onApply }: Props) {
                     {(!w.passes || w.gainM2 > 0) && `+${num(w.gainM2)} m²`}
                   </span>
                 </span>
-                <button type="button" onClick={() => onApply(w)}>
+                <button type="button" aria-label={`Apply: ${w.label}`} onClick={() => onApply(w)}>
                   Apply
                 </button>
               </li>

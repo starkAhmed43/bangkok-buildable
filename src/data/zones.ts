@@ -1,6 +1,7 @@
 import * as turf from '@turf/turf';
 import type { Feature, FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import type { LngLat, ZoneInfo } from '../types';
+import { MAP_DATA_FAILED } from './cells';
 
 type ZoneProps = { zone: string; far: number; osrPct: number; areaId?: number };
 type ZoneFeature = Feature<Polygon | MultiPolygon, ZoneProps>;
@@ -12,9 +13,14 @@ const loads = new Map<string, Promise<Indexed[]>>();
 
 function fetchIndexed(name: string): Promise<Indexed[]> {
   const load = (async () => {
-    const res = await fetch(`${BASE}data/${name}`);
-    if (!res.ok) throw new Error('Could not load the zoning data.');
-    const data = (await res.json()) as FeatureCollection<Polygon | MultiPolygon, ZoneProps>;
+    let data: FeatureCollection<Polygon | MultiPolygon, ZoneProps>;
+    try {
+      const res = await fetch(`${BASE}data/${name}`);
+      if (!res.ok) throw new Error();
+      data = await res.json();
+    } catch {
+      throw new Error(MAP_DATA_FAILED);
+    }
     return data.features.map((feature) => ({
       feature,
       bbox: turf.bbox(feature) as Indexed['bbox'],

@@ -75,7 +75,7 @@ export interface EnvelopeOpts {
   off?: Set<Group>;
 }
 
-/** Road setback for one frontage: the road strip, the space all round, the high-rise clearance. */
+/** Road setback for one frontage: the road setback, the space all round, the high-rise clearance. */
 export function frontSetbackM(f: RoadFrontage, v: Variant, off?: Set<Group>): number {
   return Math.max(
     off?.has('setback') ? 0 : roadSetbackM(f.widthM, v.covered),

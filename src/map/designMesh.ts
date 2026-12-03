@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Design, FloorUse } from '../types';
 import { BRAND, USE_KINDS, USE_STYLE } from '../ui/tokens';
-import { ringShape, shapesOf, solid } from './shape';
+import { meshable, ringShape, shapesOf, solid } from './shape';
 import { threeLayer } from './threeLayer';
 
 const material = (color: string, opacity = 1) =>
@@ -54,7 +54,7 @@ export function showDesign(
       );
       shown.push(mesh);
     }
-    if (f.core && f.core.length >= 3 && !below)
+    if (f.core && meshable(f.core) && !below)
       shown.push(solid(ringShape(f.core), f.z0, f.z1 + 0.05, CORE_MAT));
   });
   threeLayer.setGroup('design', shown);

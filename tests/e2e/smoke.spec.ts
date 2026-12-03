@@ -134,7 +134,7 @@ test('designs tab shows cards and a checklist', async ({ page }) => {
   const cards = body.locator('.design-card');
   await expect(cards.nth(1)).toBeVisible({ timeout: 30000 });
   await expect(body.locator('.checks .check .mark').first()).toHaveText(/Pass|Fail/);
-  const apply = body.getByRole('button', { name: 'Apply' }).first();
+  const apply = body.getByRole('button', { name: /^Apply:/ }).first();
   if (await apply.isVisible()) await apply.click();
   await expect(cards.first()).toBeVisible();
 });
@@ -163,7 +163,7 @@ test.describe('phone', () => {
     await page.goto('./?test');
     await mapReady(page);
     const panel = page.locator('.panel');
-    const handle = page.getByRole('button', { name: 'Show more panel' });
+    const handle = page.getByRole('button', { name: /^Panel height/ });
     await expect(handle).toBeVisible();
     for (const name of ['Site', 'Rules', 'Envelope', 'Designs']) {
       await expect(page.getByRole('tab', { name })).toBeVisible();
@@ -231,3 +231,147 @@ test('a render error shows the fallback with a reload button', async ({ page }) 
   await page.getByText('Details').click();
   await expect(page.getByText('Test crash')).toBeVisible();
 });
+
+test('a drawn circle of 30 corners 9 px apart keeps every corner', async ({ page }) => {
+  await page.goto('./?test');
+  await mapReady(page);
+  const map = (await page.locator('.map').boundingBox())!;
+  const [cx, cy] = [map.x + map.width / 2, map.y + map.height / 2];
+  const r = 43; // chord = 2 r sin(pi / 30) = 9 px, closer than the Terra Draw default of 40 px
+  await page.getByRole('button', { name: 'Draw plot' }).click();
+  await expect(page.getByText('Drawing. Click each corner')).toBeVisible();
+  const corners = Array.from({ length: 30 }, (_, i): [number, number] => [
+    cx + r * Math.cos((2 * Math.PI * i) / 30),
+    cy + r * Math.sin((2 * Math.PI * i) / 30),
+  ]);
+  for (const [x, y] of corners) await page.mouse.click(x, y);
+  await page.mouse.click(...corners[29]);
+  const body = page.getByRole('tabpanel');
+  // The Site tab lists the plot edges. A polygon that closed early would have only a few.
+  await expect(body).toContainText(/Edge (2\d|30)\b/, {
+    timeout: 30000,
+  });
+});
+
+test('a road width accepts a comma and rejects letters and out of range values', async ({
+  page,
+}) => {
+  await page.goto('./?test');
+  await mapReady(page);
+  await page.evaluate((ring) => (globalThis as any).__setPlot(ring), RING);
+  const body = page.getByRole('tabpanel');
+  const width = body.getByLabel(/Road width of edge/).first();
+  await expect(width).toBeVisible({ timeout: 30000 });
+  await width.fill('6,5');
+  await expect(width).toHaveValue('6,5');
+  await expect(body).not.toContainText('Enter the width');
+  for (const bad of ['abc', '1e9']) {
+    await width.fill(bad);
+    await expect(body).toContainText('Enter the width as a number');
+  }
+  await width.fill('500');
+  await expect(body).toContainText('Enter a width from 1 to 200 m');
+  await width.fill('6,5');
+  await page.getByRole('tab', { name: 'Rules' }).click();
+  await expect(body.locator('.rule', { hasText: 'Road 6.5 m' }).first()).toBeVisible({
+    timeout: 30000,
+  });
+});
+
+test('a sample tapped before the map is ready opens when the map is ready', async ({ page }) => {
+  await page.route('**/styles/positron', async (route) => {
+    await new Promise((done) => setTimeout(done, 4000));
+    await route.continue();
+  });
+  await page.goto('./?test');
+  const body = page.getByRole('tabpanel');
+  const sample = SAMPLE_PLOTS[2];
+  const button = body.getByRole('button', { name: sample.name });
+  await expect(button).toContainText('Loading map');
+  await button.click();
+  await expect(body).toContainText('Zone', { timeout: 60000 });
+  await expect(body.getByLabel('Building type')).toHaveValue(sample.buildingType);
+});
+
+test('a plot outside ย.10 shows a preview callout on every tab', async ({ page }) => {
+  await page.goto('./?test');
+  await mapReady(page);
+  const [lng, lat] = [100.51376, 13.71925]; // inside a พ.5 area
+  const [dx, dy] = [20 / 108000, 25 / 110574];
+  await page.evaluate(
+    (ring) => (globalThis as any).__setPlot(ring),
+    [
+      [lng - dx, lat - dy],
+      [lng + dx, lat - dy],
+      [lng + dx, lat + dy],
+      [lng - dx, lat + dy],
+    ],
+  );
+  for (const name of ['Site', 'Rules', 'Envelope', 'Designs']) {
+    await page.getByRole('tab', { name }).click();
+    await expect(page.getByText('Preview only. Only zone ย.10 is checked.')).toBeVisible({
+      timeout: 30000,
+    });
+  }
+});
+
+test('Enter opens an info tip, which stays open until Escape', async ({ page }) => {
+  await page.goto('./?test');
+  await mapReady(page);
+  await page.evaluate((ring) => (globalThis as any).__setPlot(ring), RING);
+  await page.getByRole('tab', { name: 'Rules' }).click();
+  const body = page.getByRole('tabpanel');
+  const about = body.getByRole('button', { name: /^About / }).first();
+  await expect(about).toBeVisible({ timeout: 30000 });
+  await about.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tip')).toBeVisible();
+  // The tip does not cover the tab bar.
+  const [tip, tabs] = await Promise.all([
+    page.locator('.tip').boundingBox(),
+    page.locator('.tabs').boundingBox(),
+  ]);
+  expect(tip!.y).toBeGreaterThanOrEqual(tabs!.y + tabs!.height - 1);
+  await page.waitForTimeout(800);
+  await expect(page.locator('.tip')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tip')).toHaveCount(0);
+});
+
+test('the page has one main landmark, a footer and focus moves to the results after a sample', async ({
+  page,
+}) => {
+  await page.goto('./?test');
+  await mapReady(page);
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.locator('footer')).toHaveCount(1);
+  const body = page.getByRole('tabpanel');
+  await body.getByRole('button', { name: SAMPLE_PLOTS[0].name }).click();
+  await expect(page.getByRole('heading', { name: 'Plot results' })).toBeFocused();
+  await expect(body.locator('.check').first()).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole('status').filter({ hasText: 'Envelope:' })).toHaveCount(1, {
+    timeout: 30000,
+  });
+});
+
+for (const [width, height] of [
+  [390, 844],
+  [320, 568],
+]) {
+  test.describe(`phone ${width} x ${height}`, () => {
+    test.use({ viewport: { width, height } });
+    test('the start screen shows Draw and the first sample at the peek height', async ({
+      page,
+    }) => {
+      await page.goto('./?test');
+      await mapReady(page);
+      const body = page.getByRole('tabpanel');
+      await expect(body.getByRole('button', { name: 'Draw plot' })).toBeInViewport({ ratio: 1 });
+      await expect(body.getByRole('button', { name: SAMPLE_PLOTS[0].name })).toBeInViewport({
+        ratio: 1,
+      });
+      // The subtitle keeps "zone ย.10." together, so the last line is never "ย.10." alone.
+      expect(await page.locator('.panel-head p').textContent()).toContain('zone\u00a0ย.10.');
+    });
+  });
+}

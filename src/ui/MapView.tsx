@@ -53,12 +53,16 @@ const PLOT_SHARE = { desktop: 0.3, phone: 0.6 };
 interface Props {
   onPlot: (ring: LngLat[] | null) => void;
   handle: MutableRefObject<MapHandle | null>;
+  /** The map and its handle are ready. */
+  onReady: () => void;
 }
 
-export default function MapView({ onPlot, handle }: Props) {
+export default function MapView({ onPlot, handle, onReady }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const onPlotRef = useRef(onPlot);
   onPlotRef.current = onPlot;
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
 
   useEffect(() => {
     let unsubscribe = () => {};
@@ -286,6 +290,7 @@ export default function MapView({ onPlot, handle }: Props) {
           showRail();
         },
       };
+      onReadyRef.current();
       // Test hook, only with ?test in the URL. It exists once the map is ready.
       if (new URLSearchParams(location.search).has('test')) {
         drawing.then((d) => {
